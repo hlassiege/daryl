@@ -470,11 +470,13 @@ def set_source(project: dict, kind: str, path: Path | None) -> None:
     project["source"] = {"kind": "import", "path": str(path), "name": path.name, "pending": False,
                          "duration": info.get("duration"), "width": info.get("width"), "height": info.get("height"),
                          "drift": False, "derived": False, "transcript": None}
-    if has_derush:
+    # le transcript du dérush, recalé sur ses coupes, ne vaut que si la vidéo importée en est bien l'export : si sa
+    # durée s'en écarte, les mots dérivent de plusieurs secondes au fil de la vidéo, et tout ce qui se pose ensuite sur
+    # eux (coupes, pauses, motions) tombe au milieu des phrases. La vidéo est alors transcrite telle quelle.
+    drift = has_derush and bool(info.get("duration")) and abs(info["duration"] - kept_duration(project)) > DRIFT_TOLERANCE
+    if has_derush and not drift:
         project["source"]["transcript"] = derived_transcript(project, path)
         project["source"]["derived"] = True
-        kept = kept_duration(project)
-        project["source"]["drift"] = bool(info.get("duration")) and abs(info["duration"] - kept) > DRIFT_TOLERANCE
     else:
         whisper_source(project)
 
