@@ -42,11 +42,11 @@ interface View { videos: Video[]; account: Account; long_title: string }
 
 export const uploading = (u: Upload | null) => !!u && !["done", "error", "cancelled"].includes(u.status);
 
-/** L'image retenue d'une variante de vignette (sinon la plus récente). */
+/** L'image retenue d'une variante de vignette (sinon la plus récente : la galerie commence par elle). */
 export function thumbUrl(p: Project, tid: string | null | undefined): string | null {
   const t = p.thumbs.find((x) => x.id === tid);
   if (!t?.id) return null;
-  const file = t.image ?? p.thumb_images?.[t.id]?.at(-1)?.file;
+  const file = t.image ?? p.thumb_images?.[t.id]?.[0]?.file;
   return file ? `/api/projects/${p.id}/files/vignettes/${encodeURIComponent(file)}` : null;
 }
 

@@ -59,17 +59,20 @@ def thumb_file(project: dict, tid: str | None) -> Path | None:
     thumb = next((t for t in project["thumbs"] if t.get("id") == tid), None)
     if not thumb:
         return None
+    # la galerie va de la plus récente à la plus ancienne, comme à l'étape Vignette
     images = project.get("thumb_images", {}).get(tid) or []
-    name = thumb.get("image") or (images[-1]["file"] if images else None)
+    name = thumb.get("image") or (images[0]["file"] if images else None)
     path = service.project_dir(project["id"]) / service.VIGNETTES_DIR / name if name else None
     return path if path and path.is_file() else None
 
 
 def _long_defaults(project: dict) -> dict:
+    # les variantes retenues, dans l'ordre de leurs lettres à l'étape Vignette (A, B, C) ; sans
+    # variante retenue, celle ouverte à cette étape
     picked = [t for t in project["thumbs"] if t.get("pick") and t.get("id")]
     sel = project["thumbs"][project["thumb_sel"]] if project.get("thumb_sel") is not None \
         and project["thumb_sel"] < len(project["thumbs"]) else None
-    first = sel if sel and sel.get("id") else (picked[0] if picked else None)
+    first = picked[0] if picked else (sel if sel and sel.get("id") else None)
     titles = [t["t"] for t in project["titles"] if t.get("pick")]
     others = [t for t in picked if first is None or t["id"] != first["id"]][:MAX_VARIANTS - 1]
     return {"title": (first or {}).get("title") or (titles[0] if titles else project["title"]),
