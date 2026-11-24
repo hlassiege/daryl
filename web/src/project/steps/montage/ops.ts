@@ -213,9 +213,15 @@ export function trimAroll(tl: Timeline, id: string, edge: "in" | "out", value: n
   const c = tl.aroll[i];
   if (!c) return;
   const before = c.out - c.in;
-  if (edge === "in") c.in = round(Math.max(0, Math.min(value, c.out - MIN)));
-  else c.out = round(Math.min(limit || Infinity, Math.max(value, c.in + MIN)));
-  ripple(tl, starts[i] + before, c.out - c.in - before);
+  if (edge === "out") {
+    c.out = round(Math.min(limit || Infinity, Math.max(value, c.in + MIN)));
+    ripple(tl, starts[i] + before, c.out - c.in - before);
+    return;
+  }
+  // le début : le passage retiré (ou rajouté) est en tête du clip, ce qui est posé sur le reste du clip suit sa voix
+  const d = round(Math.max(0, Math.min(value, c.out - MIN)) - c.in);
+  c.in = round(c.in + d);
+  ripple(tl, starts[i] + Math.max(d, 0), -d);
 }
 
 export const round = (n: number) => Math.round(n * 1000) / 1000;
