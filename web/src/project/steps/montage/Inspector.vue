@@ -171,7 +171,7 @@ const SOUND_ROLES = computed(() => [["sfx", tr("editing.inspector.sound")], ["mu
       </div>
       <fieldset>
         <TransitionPicker :title="fxTitle" :hint="joined && fx === 'enter' ? tr('transitions.enterHint') : undefined"
-          :model-value="fxValue" @update:model-value="setFx" />
+          :aroll="fx === 'transition'" :model-value="fxValue" @update:model-value="setFx" />
         <p class="hint">{{ tr("transitions.dragHint") }}</p>
       </fieldset>
       <div class="row actions">

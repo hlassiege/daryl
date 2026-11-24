@@ -9,6 +9,10 @@ Une transition dans la timeline : {"fx": <id ci-dessous>, "dur": s}
   centré sur la coupe (comme entre deux clips de l'A-roll).
 
 La démo de chaque transition (galerie) est rendue par ffmpeg lui-même, donc identique au rendu final.
+
+Hors xfade : `tvoff` (télé cathodique qui s'éteint), entre deux clips de l'A-roll seulement. L'ancien plan
+s'écrase en une ligne puis en un point qui s'éteint, un temps de noir et de silence, puis coupe franche sur le
+nouveau plan, à la coupe ; son son s'arrête net quand l'image tombe en ligne (render.segment_args).
 """
 import subprocess
 from pathlib import Path
@@ -73,8 +77,13 @@ CATALOG: list[tuple[str, str, str]] = [
     ("pixelize", "effets", "pixellisation"),
     ("hblur", "effets", "flou de mouvement horizontal"),
     ("distance", "effets", "fondu par distance de couleur"),
+    ("tvoff", "effets", "télé cathodique qui s'éteint : l'ancien plan s'écrase en ligne puis en point, un temps de "
+                        "noir et de silence, puis coupe franche sur le nouveau plan (A-roll seulement, 1 à 1,6 s)"),
 ]
 IDS = [c[0] for c in CATALOG]
+# pas de version xfade : entre deux clips de l'A-roll seulement
+AROLL_ONLY = {"tvoff"}
+OVERLAY_IDS = [i for i in IDS if i not in AROLL_ONLY]
 GROUPS = ["fondus", "balayages", "glissements", "formes", "effets"]
 DUR = (0.2, 2.0)
 DEFAULT_DUR = 0.6
@@ -86,8 +95,11 @@ DEMO_FPS = 30
 DEMO_HOLD, DEMO_DUR = 0.5, 1.0
 
 
-def clean(raw) -> dict | None:
-    """Une transition sûre, ou None (coupe franche). Un nombre seul (ancienne timeline) est un fondu."""
+def clean(raw, overlay: bool = False) -> dict | None:
+    """
+    Une transition sûre, ou None (coupe franche). Un nombre seul (ancienne timeline) est un fondu.
+    `overlay` : l'entrée ou la sortie d'un B-roll ou d'un motion (sans les transitions de l'A-roll seul).
+    """
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         raw = {"fx": "fade", "dur": raw}
     if not isinstance(raw, dict):
@@ -98,7 +110,7 @@ def clean(raw) -> dict | None:
         dur = DEFAULT_DUR
     if dur < DUR[0] / 2:
         return None
-    fx = raw.get("fx") if raw.get("fx") in IDS else "fade"
+    fx = raw.get("fx") if raw.get("fx") in (OVERLAY_IDS if overlay else IDS) else "fade"
     return {"fx": fx, "dur": min(dur, DUR[1])}
 
 
@@ -106,13 +118,46 @@ def label(fx: str) -> str:
     return next((c[2] for c in CATALOG if c[0] == fx), fx)
 
 
-def prompt_lines() -> list[str]:
-    """Le catalogue pour Daryl, famille par famille."""
-    return [f"- {g} : " + " ; ".join(f"`{i}` {d}" for i, grp, d in CATALOG if grp == g) for g in GROUPS]
+def prompt_lines(overlay: bool = False) -> list[str]:
+    """Le catalogue pour Daryl, famille par famille (`overlay` : sans les transitions de l'A-roll seul)."""
+    return [f"- {g} : " + " ; ".join(f"`{i}` {d}" for i, grp, d in CATALOG
+                                     if grp == g and not (overlay and i in AROLL_ONLY)) for g in GROUPS]
 
 
 def catalog() -> list[dict]:
-    return [{"fx": i, "group": g} for i, g, _ in CATALOG]
+    return [{"fx": i, "group": g, **({"aroll_only": True} if i in AROLL_ONLY else {})} for i, g, _ in CATALOG]
+
+
+# --- tvoff : la télé qui s'éteint ----------------------------------------------------------------------
+
+# les temps, en fraction de la transition (la coupe est au milieu) : l'image s'écrase en ligne, la ligne se
+# resserre en point, le point s'éteint, puis du noir jusqu'à la coupe
+TVOFF_LINE, TVOFF_DOT, TVOFF_BLACK = 0.14, 0.24, 0.38
+# l'épaisseur de la ligne (fraction de la hauteur), la largeur du point (en épaisseurs de ligne), le rayon du halo
+TVOFF_THICK, TVOFF_DOT_W, TVOFF_GLOW = 0.01, 2.0, 0.03
+
+
+def tvoff_filter(start: float, length: float) -> str:
+    """
+    Le filtre `geq` de l'extinction, sur le plan qui s'en va (yuv420p, plage TV) : la transition commence à
+    `start` s (temps du flux) et dure `length` s. Avant, l'image passe telle quelle ; après le point, du noir.
+    Dans l'image écrasée, chaque pixel lit l'image d'origine (sx, sy : la largeur et la hauteur restantes),
+    blanchie à mesure qu'elle s'écrase, avec un halo autour, comme le faisceau d'un tube qui se concentre.
+    """
+    line, dot, black = TVOFF_LINE, TVOFF_DOT, TVOFF_BLACK
+    head = (f"st(0,clip((T-{start:.6f})/{length:.6f},0,1));"
+            # sy : la hauteur restante (accélère) ; sx : la largeur restante ; g : le blanc ; f : l'éclat du point
+            f"st(1,1-{1 - TVOFF_THICK}*pow(clip(ld(0)/{line},0,1),2));"
+            f"st(2,1-(1-{TVOFF_THICK * TVOFF_DOT_W}*H/W)*(1-pow(1-clip((ld(0)-{line})/{dot - line},0,1),2)));"
+            f"st(3,pow(clip(ld(0)/{line},0,1),2));"
+            f"st(4,pow(1-clip((ld(0)-{dot})/{black - dot},0,1),1.5));"
+            f"st(5,(X-W/2)/ld(2));st(6,(Y-H/2)/ld(1));"
+            f"st(7,lte(abs(ld(5)),W/2)*lte(abs(ld(6)),H/2));")
+    sample = "p(clip(W/2+ld(5),0,W-1),clip(H/2+ld(6),0,H-1))"
+    glow = (f"hypot(max(abs(X-W/2)-ld(2)*W/2,0),max(abs(Y-H/2)-ld(1)*H/2,0))/({TVOFF_GLOW}*H)")
+    lum = f"{head}if(ld(7),16+({sample}*(1-ld(3))+235*ld(3)-16)*ld(4),16+150*ld(3)*ld(4)*exp(-pow({glow},2)))"
+    chroma = f"{head}if(ld(7),128+({sample}-128)*(1-ld(3)),128)"
+    return f"geq=lum='{lum}':cb='{chroma}':cr='{chroma}'"
 
 
 def demo(fx: str) -> Path:
@@ -131,8 +176,13 @@ def demo(fx: str) -> Path:
                 f"x=(w-tw)/2:y=(h-th)/2") if font else ""
         return (f"gradients=s={w}x{h}:r={DEMO_FPS}:d={length}:c0={c0}:c1={c1}:x0=0:y0=0:x1={w}:y1={h}:speed=0"
                 f"{text},format=yuv420p,settb=1/{DEMO_FPS}")
-    graph = (f"{plate('A', '0x2b6cb0', '0x153e75')}[a];{plate('B', '0xdd6b20', '0x9c3d10')}[b];"
-             f"[a][b]xfade=transition={fx}:duration={DEMO_DUR}:offset={DEMO_HOLD}[v]")
+    graph = f"{plate('A', '0x2b6cb0', '0x153e75')}[a];{plate('B', '0xdd6b20', '0x9c3d10')}[b];"
+    if fx == "tvoff":
+        cut = DEMO_HOLD + DEMO_DUR / 2
+        graph += (f"[a]trim=end={cut},{tvoff_filter(DEMO_HOLD, DEMO_DUR)}[x];"
+                  f"[b]trim=start={cut},setpts=PTS-STARTPTS[y];[x][y]concat=n=2:v=1:a=0[v]")
+    else:
+        graph += f"[a][b]xfade=transition={fx}:duration={DEMO_DUR}:offset={DEMO_HOLD}[v]"
     tmp = dest.with_suffix(".tmp.mp4")
     subprocess.run([tool("ffmpeg"), "-y", "-v", "error", "-filter_complex", graph, "-map", "[v]",
                     "-t", f"{length}", "-c:v", "libx264", "-crf", "26", "-preset", "veryfast", "-pix_fmt", "yuv420p",

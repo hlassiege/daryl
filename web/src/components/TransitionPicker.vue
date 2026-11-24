@@ -8,7 +8,8 @@ import { useI18n } from "vue-i18n";
 import { approximate, fxLabel, loadTransitions, type Fx } from "../lib/transitions";
 import TransitionGallery from "./TransitionGallery.vue";
 
-const props = defineProps<{ title: string; disabled?: boolean; hint?: string }>();
+/** `aroll` : entre deux clips de l'A-roll (avec les transitions qui ne se jouent que là) */
+const props = defineProps<{ title: string; disabled?: boolean; hint?: string; aroll?: boolean }>();
 const model = defineModel<Fx | null | undefined>({ required: true });
 const { t } = useI18n();
 
@@ -54,7 +55,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey, true));
           <p v-if="props.hint" class="hint">{{ props.hint }}</p>
           <p v-if="model && approximate(model.fx)" class="hint">{{ t("transitions.approx") }}</p>
           <div class="scroll">
-            <TransitionGallery :selected="model?.fx ?? null" pickable small @pick="pick" />
+            <TransitionGallery :selected="model?.fx ?? null" pickable small :aroll="props.aroll" @pick="pick" />
           </div>
         </div>
       </template>

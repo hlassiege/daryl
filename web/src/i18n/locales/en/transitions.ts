@@ -78,5 +78,6 @@ export default {
     pixelize: "Pixelate",
     hblur: "Motion blur",
     distance: "Color distance",
+    tvoff: "TV switch-off",
   },
 };

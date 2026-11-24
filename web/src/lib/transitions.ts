@@ -9,7 +9,7 @@ import { api } from "./api";
 
 /** Une transition dans la timeline : {fx, dur}, null pour une coupe franche. */
 export interface Fx { fx: string; dur: number }
-export interface FxCatalog { items: { fx: string; group: string }[]; groups: string[]; dur: [number, number]; default_dur: number }
+export interface FxCatalog { items: { fx: string; group: string; aroll_only?: boolean }[]; groups: string[]; dur: [number, number]; default_dur: number }
 
 let catalog: Promise<FxCatalog> | null = null;
 export function loadTransitions(): Promise<FxCatalog> {
@@ -87,6 +87,32 @@ function crop(q: number, round: boolean): FxFrame {
   return q < 0.5 ? { a: hole, b: { opacity: 0 }, veil } : { a: { opacity: 0 }, b: hole, veil };
 }
 
+/**
+ * La télé qui s'éteint (backend transitions.tvoff_filter, mêmes temps) : A s'écrase en ligne en blanchissant,
+ * sur du noir ; puis la ligne (un aplat blanc dans le noir) se resserre en point qui s'éteint ; noir jusqu'à
+ * la coupe, où B arrive net.
+ */
+const TVOFF = { line: 0.14, dot: 0.24, black: 0.38, thick: 0.01, dotW: 2 };
+function tvoff(q: number): FxFrame {
+  if (q >= 0.5) return { a: { opacity: 0 }, b: {} };
+  const { line, dot, black, thick, dotW } = TVOFF;
+  const k = clamp(q / line), g = k * k;
+  const sy = 1 - (1 - thick) * g;
+  const sx = 1 - (1 - thick * dotW * 9 / 16) * (1 - (1 - clamp((q - line) / (dot - line))) ** 2);
+  const f = (1 - clamp((q - dot) / (black - dot))) ** 1.5;
+  const hidden = { opacity: 0 };
+  if (q < line) {
+    const r = [(1 - sy) / 2, (1 - sx) / 2, (1 - sy) / 2, (1 - sx) / 2] as const;
+    return { a: { transform: `scale(${sx}, ${sy})`, filter: `brightness(${1 + 3 * g}) saturate(${1 - g})` },
+      b: hidden, veil: { background: "#000", clipPath: outside(...r) } };
+  }
+  const w = (x: number) => `${(x * 100).toFixed(3)}%`;
+  const glow = Math.max(sy, 0.06);
+  return { a: hidden, b: hidden, veil: { background:
+    `linear-gradient(rgba(255,255,255,${f.toFixed(3)}), rgba(255,255,255,${f.toFixed(3)})) center / ${w(sx)} ${w(sy)} no-repeat, ` +
+    `radial-gradient(closest-side, rgba(255,255,255,${(0.55 * f).toFixed(3)}), transparent) center / ${w(sx + 0.04)} ${w(glow)} no-repeat, #000` } };
+}
+
 /** les transitions douces mélangent A et B : à deux, A reste entier sous B */
 const SOFT = new Set(["fade", "fadegrays", "hblur", "zoomin", "smoothleft", "smoothright", "smoothup", "smoothdown",
   "diagtl", "diagtr", "diagbl", "diagbr", "circleopen", "circleclose", "vertopen", "vertclose", "horzopen", "horzclose"]);
@@ -102,6 +128,7 @@ function frame(fx: string, q: number, mode: Mode): FxFrame {
   if (fx === "fadeblack") return dip("#000", q, mode);
   if (fx === "fadewhite") return dip("#fff", q, mode);
   if (fx === "circlecrop") return crop(q, true);
+  if (fx === "tvoff") return tvoff(q);
   if (fx === "rectcrop") return crop(q, false);
   const m = /^(wipe|slide|cover|reveal|smooth)(left|right|up|down)$/.exec(fx);
   if (m) {

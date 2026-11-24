@@ -7,7 +7,7 @@ import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { demoUrl, fxName, loadTransitions, type FxCatalog } from "../lib/transitions";
 
-const props = defineProps<{ selected?: string | null; pickable?: boolean; small?: boolean }>();
+const props = defineProps<{ selected?: string | null; pickable?: boolean; small?: boolean; aroll?: boolean }>();
 const emit = defineEmits<{ pick: [string] }>();
 const { t } = useI18n();
 
@@ -16,7 +16,9 @@ const group = ref("all");
 onMounted(async () => { catalog.value = await loadTransitions(); });
 
 const groups = computed(() => catalog.value?.groups ?? []);
-const shown = computed(() => (catalog.value?.items ?? []).filter((x) => group.value === "all" || x.group === group.value));
+// les transitions de l'A-roll seul (télé qui s'éteint) : pas à l'entrée ni à la sortie d'un plan par-dessus
+const shown = computed(() => (catalog.value?.items ?? [])
+  .filter((x) => (group.value === "all" || x.group === group.value) && (!x.aroll_only || props.aroll || !props.pickable)));
 
 // le milieu de la démo : 0,5 s de A, 1 s de transition, 0,5 s de B
 const MID = 1;

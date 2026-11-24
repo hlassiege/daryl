@@ -78,5 +78,6 @@ export default {
     pixelize: "Pixels",
     hblur: "Flou de mouvement",
     distance: "Fondu chromatique",
+    tvoff: "Télé qui s’éteint",
   },
 };
