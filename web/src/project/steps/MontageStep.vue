@@ -12,6 +12,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, post } from "../../lib/api";
+import { usePref } from "../../lib/composables";
 import { toast } from "../../lib/toast";
 import { store } from "../store";
 import { usePlaylist, type Piece } from "./derush/usePlaylist";
@@ -123,6 +124,19 @@ function describe(s: Selection): string {
   const span = tl.value ? (s.item.fx ? fxSpan(tl.value, s.item.track, s.item.id, s.item.fx) : spanOf(tl.value, s.item.track, s.item.id)) : null;
   const what = `${trackLabel(s.item.track)} ${s.item.id}`;
   return `${s.item.fx ? tr("transitions.of", { item: what }) : what}${span ? ` · ${tcd(span[0])}` : ""}`;
+}
+
+// la qualité choisie à l'étape Rendu
+const renderQuality = usePref<"1080p" | "4k">("rendu.quality", (project.value.source?.width ?? 0) >= 3840 ? "4k" : "1080p");
+/** Rend une plage de la timeline (élargie pour ne couper aucun motion), suivie à l'étape Rendu. */
+async function renderRange(span: [number, number]) {
+  await M.flush();
+  try {
+    await post(`/api/projects/${project.value.id}/rendu`, { target: "excerpt", span, quality: renderQuality.value });
+    toast(tr("editing.renderRangeStarted", { from: tcd(span[0]), to: tcd(span[1]) }));
+  } catch (e) {
+    toast((e as Error).message, true);
+  }
 }
 
 function pick(s: Selection) {
@@ -397,7 +411,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKey));
           <Inspector v-else v-model:selection="selection" class="insp" :tl="tl" :view="view" :available="M.available.value"
             :t="t" :total="M.total.value" @edit="edit" @comment="comment" @seek="seek" @beat="addBeat"
             @insert="(m: AvailableMedia) => insertClip(m, t)" @media="M.loadAvailable()" @rerender="M.retryRenders()"
-            @pause="setPause" />
+            @pause="setPause" @render="renderRange" />
         </div>
 
         <div class="toolbar">

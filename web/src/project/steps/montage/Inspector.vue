@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * À côté de l'aperçu : l'élément sélectionné (réglages, Commenter, Supprimer), la plage sélectionnée
- * (à confier au monteur), ou sinon de quoi ajouter au curseur (beat, zoom, texte, chapitre, et par la popup des médias :
+ * (à confier au monteur, ou à rendre pour la vérifier), ou sinon de quoi ajouter au curseur (beat, zoom, texte, chapitre, et par la popup des médias :
  * rush, B-roll, son, musique). Une vidéo peut aussi s'insérer dans l'A-roll (depuis la popup, ou glissée sur sa piste).
  */
 import { computed, ref } from "vue";
@@ -27,6 +27,8 @@ const emit = defineEmits<{
   edit: [(t: Timeline) => void]; comment: [string?]; seek: [number]; insert: [AvailableMedia]; media: []; beat: []; rerender: [];
   /** mettre l'A-roll en pause sous un motion (on), ou la retirer */
   pause: [string, boolean];
+  /** rendre la plage, comme le rendu final (étape Rendu) */
+  render: [[number, number]];
 }>();
 const sel = defineModel<Selection | null>("selection", { required: true });
 const { t: tr } = useI18n();
@@ -318,6 +320,9 @@ const SOUND_ROLES = computed(() => [["sfx", tr("editing.inspector.sound")], ["mu
         <button class="chip" @click="emit('comment', tr('editing.inspector.askZooms'))">{{ tr("editing.inspector.zooms") }}</button>
         <button class="chip" @click="emit('comment', tr('editing.inspector.askSound'))">{{ tr("editing.inspector.soundDesign") }}</button>
         <button class="chip" @click="emit('comment')">{{ tr("editing.inspector.otherRequest") }}</button>
+      </div>
+      <div class="row actions">
+        <button class="btn" :title="tr('editing.inspector.renderRangeHint')" @click="emit('render', range)">{{ tr("editing.inspector.renderRange") }}</button>
       </div>
     </template>
 

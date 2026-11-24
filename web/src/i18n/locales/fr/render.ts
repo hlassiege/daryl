@@ -13,6 +13,8 @@ export default {
   staleTitle: "Le montage a changé depuis ce rendu",
   noEditYet: "Pas encore de montage",
   darylEditing: "Daryl retouche ce short",
+  passage: "Passage {from} → {to}",
+  passageInFolder: "Le passage est aussi dans le dossier du projet ·",
   longVideo: "Vidéo longue",
   shortName: "Short {n} · {title}",
   doneCount: "{done}/{total} terminés",

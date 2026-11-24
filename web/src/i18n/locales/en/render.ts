@@ -13,6 +13,8 @@ export default {
   staleTitle: "The edit has changed since this render",
   noEditYet: "No edit yet",
   darylEditing: "Daryl is touching up this short",
+  passage: "Section {from} → {to}",
+  passageInFolder: "The section is also in the project folder ·",
   longVideo: "Long-form",
   shortName: "Short {n} · {title}",
   doneCount: "{done}/{total} done",

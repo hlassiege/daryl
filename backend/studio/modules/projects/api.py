@@ -1814,7 +1814,8 @@ def export_montage(pid: str):
 
 def _rendu_view(pid: str, quality: str, selection: str | None) -> dict:
     project = service.load(pid)
-    return {"long": render.view(project, quality), "shorts": render.shorts(project, selection)}
+    return {"long": render.view(project, quality), "excerpt": render.view_excerpt(project),
+            "shorts": render.shorts(project, selection)}
 
 
 @router.get("/{pid}/rendu")
@@ -1825,8 +1826,10 @@ def get_rendu(pid: str, quality: str = "1080p", selection: str | None = None):
 
 
 class RenduRequest(BaseModel):
-    # "long" : la vidéo longue ; sinon l'id d'un short de la sélection
+    # "long" : la vidéo longue ; "excerpt" : un passage, une plage de la timeline (span) ; sinon l'id d'un short de la sélection
     target: str
+    # pour un passage : [début, fin] en secondes de la timeline
+    span: list[float] | None = None
     quality: str = "1080p"
     selection: str | None = None
 
@@ -1842,6 +1845,12 @@ def start_rendu(pid: str, req: RenduRequest):
                 raise ValueError("un rendu de la vidéo longue est déjà en cours")
             with service.editing(pid) as project:
                 render.start(project, req.quality)
+        elif req.target == "excerpt":
+            if not req.span or len(req.span) != 2:
+                raise ValueError("plage manquante")
+            # un nouveau passage remplace celui en cours
+            with service.editing(pid) as project:
+                render.start(project, req.quality, (req.span[0], req.span[1]))
         else:
             items = render.shorts(service.load(pid), req.selection)["items"]
             item = next((i for i in items if i["id"] == req.target), None)
@@ -1871,6 +1880,20 @@ def download_long(pid: str, quality: str = "1080p"):
         raise HTTPException(404, "pas encore rendu")
     title = service.safe_name(service.load(pid).get("title") or "video", "video")
     return FileResponse(path, media_type="video/mp4", filename=f"{title}.mp4", content_disposition_type="attachment")
+
+
+@router.get("/{pid}/rendu/passage.mp4")
+def download_excerpt(pid: str, quality: str = "1080p"):
+    _check(pid)
+    path = render.output_file(pid, quality, excerpt=True) if quality in render.QUALITIES else None
+    if not path or not path.is_file():
+        raise HTTPException(404, "pas encore rendu")
+    project = service.load(pid)
+    span = (render.view_excerpt(project) or {}).get("span") or [0, 0]
+    tc = lambda t: f"{int(t // 60):02d}m{t % 60:04.1f}".replace(".", "s")
+    title = service.safe_name(project.get("title") or "video", "video")
+    return FileResponse(path, media_type="video/mp4", filename=f"{title} - passage {tc(span[0])}-{tc(span[1])}.mp4",
+                        content_disposition_type="attachment")
 
 
 # --- Description et Upload --------------------------------------------------------------

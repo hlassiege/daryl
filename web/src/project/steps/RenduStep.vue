@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Rendu final : la vidéo longue (timeline du montage rendue par ffmpeg, en 1080p ou 4K) et chaque
- * short monté (rendu HyperFrames de l'étape Montage des shorts). Chaque rendu se lance à part, depuis
- * sa ligne, et se télécharge une fois terminé.
+ * Rendu final : la vidéo longue (timeline du montage rendue par ffmpeg, en 1080p ou 4K), le dernier passage rendu
+ * (une plage de la timeline, lancée depuis l'étape Montage) et chaque short monté (rendu HyperFrames de l'étape
+ * Montage des shorts). Chaque rendu se lance à part, depuis sa ligne, et se télécharge une fois terminé.
  */
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -12,6 +12,7 @@ import { usePolling, usePref } from "../../lib/composables";
 import { mmss } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import { store } from "../store";
+import { tcd } from "./montage/types";
 
 type Quality = "1080p" | "4k";
 interface RenderState { status: string; progress: number; stage: string | null; error: string | null; url: string | null }
@@ -22,7 +23,11 @@ interface ShortItem {
   id: string; title: string; duration: number; montage: string | null; size: [number, number] | null; busy: boolean;
   render: (RenderState & { id: string }) | null;
 }
-interface View { long: LongRender; shorts: { selection: string | null; items: ShortItem[] } }
+/** le dernier passage rendu : une plage de la timeline (s) */
+interface PassageRender extends RenderState {
+  quality: Quality; span: [number, number]; duration: number; size: [number, number] | null; current: boolean; rel?: string;
+}
+interface View { long: LongRender; excerpt: PassageRender | null; shorts: { selection: string | null; items: ShortItem[] } }
 
 const { t } = useI18n();
 const project = computed(() => store.project!);
@@ -35,7 +40,11 @@ const view = ref<View | null>(null);
 const sending = ref<string | null>(null);
 
 const query = () => `quality=${quality.value}${selection.value ? `&selection=${selection.value}` : ""}`;
-const body = (target: string) => ({ target, quality: quality.value, selection: selection.value });
+const body = (target: string) => ({
+  target, quality: quality.value, selection: selection.value,
+  // un passage se relance sur sa plage
+  span: target === "excerpt" ? view.value?.excerpt?.span ?? null : null,
+});
 const active = (status?: string | null) => !!status && !["none", "done", "error", "cancelled"].includes(status);
 
 async function load() {
@@ -85,6 +94,11 @@ const rows = computed<Row[]>(() => {
     ...(l.can_render ? row(l, l.current) : { pct: 0, status: "—", tone: "", title: t("render.noEditYet") }),
   };
   if (!l.can_render) long.link = "montage";
+  const e = v.excerpt;
+  const passage: Row[] = e ? [{
+    key: "excerpt", name: t("render.passage", { from: tcd(e.span[0]), to: tcd(e.span[1]) }), f: size(e.size),
+    dur: mmss(e.duration), url: e.url, can: true, ...row(e, e.current),
+  }] : [];
   const shorts = v.shorts.items.map((s, i): Row => {
     const name = t("render.shortName", { n: String(i + 1).padStart(2, "0"), title: s.title });
     const common = { key: s.id, name, f: size(s.size), dur: mmss(s.duration) };
@@ -92,7 +106,7 @@ const rows = computed<Row[]>(() => {
     if (s.busy && !active(s.render?.status)) return { ...common, pct: 0, status: t("render.status.editing"), tone: "", title: t("render.darylEditing") };
     return { ...common, ...row(s.render, true), url: s.render?.url ? `${s.render.url}?download=true` : null, can: true };
   });
-  return [long, ...shorts];
+  return [long, ...passage, ...shorts];
 });
 
 const renderable = computed(() => rows.value.filter((r) => !r.link));
@@ -113,7 +127,7 @@ const start = (r: Row) => send(base, r.key);
 const stop = (r: Row) => send(`${base}/stop`, r.key);
 
 async function reveal() {
-  const rel = view.value?.long.rel;
+  const rel = view.value?.long.rel ?? view.value?.excerpt?.rel;
   if (rel) await post(`/api/projects/${project.value.id}/reveal`, { rel }).catch((e) => toast((e as Error).message, true));
 }
 
@@ -155,8 +169,8 @@ const qualityModel = computed({ get: () => quality.value, set: setQuality });
       <i18n-t v-if="!view.shorts.items.length" keypath="render.noShorts" tag="p" class="hint" scope="global">
         <template #step><RouterLink :to="`/p/${project.id}/selection`">{{ t("render.clipsStep") }}</RouterLink></template>
       </i18n-t>
-      <p v-if="view.long.rel" class="hint">
-        {{ t("render.longInFolder") }} <button class="link-btn" @click="reveal">{{ t("common.openFolder") }}</button>
+      <p v-if="view.long.rel || view.excerpt?.rel" class="hint">
+        {{ t(view.long.rel ? "render.longInFolder" : "render.passageInFolder") }} <button class="link-btn" @click="reveal">{{ t("common.openFolder") }}</button>
       </p>
     </div>
   </div>
