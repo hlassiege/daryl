@@ -63,7 +63,7 @@ from pathlib import Path
 from ...core import jobs
 from ...core.system import tool
 from ..animations import kit
-from . import library, media, service, transitions
+from . import facecam, library, media, service, transitions
 from . import timeline as tl
 
 MONTAGE_DIR = "montage"
@@ -256,7 +256,7 @@ def _resolve_src(pid: str, src: str) -> str | None:
 
 def _ends(item: dict) -> dict:
     """L'entrée et la sortie d'un B-roll ou d'un motion, quand elles ne sont pas des coupes franches."""
-    return {k: v for k in ("enter", "exit") if (v := transitions.clean(item.get(k)))}
+    return {k: v for k in ("enter", "exit") if (v := transitions.clean(item.get(k), overlay=True))}
 
 
 def ensure_pause(pid: str) -> str | None:
@@ -1090,6 +1090,26 @@ def motion_signature(pid: str, item: dict) -> str | None:
     return hashlib.sha1(body).hexdigest()[:12]
 
 
+def motion_facecam(pid: str, item: dict) -> dict | None:
+    """Le face cam décalé que demande la composition du motion (facecam.py), ou None."""
+    return facecam.of_composition(motion_dir(pid) / f"{item['id']}.html")
+
+
+def facecam_joins(pid: str, timeline: dict) -> list[dict]:
+    """
+    Pour chaque B-roll puis chaque motion (dans l'ordre de la timeline) : {enter, exit}, si la carte du face cam
+    décalé fait son trajet d'entrée / de sortie (facecam.joins). Les plans qui couvrent l'image : les B-roll, les
+    motions à fond opaque (facecam.covers). Le motion peut couper lui-même l'un des trajets (data-facecam-enter|exit).
+    """
+    items = [{"at": b["at"], "dur": b["out"] - b["in"], "cover": True} for b in timeline["broll"]]
+    for m in timeline["motion"]:
+        comp = motion_dir(pid) / f"{m['id']}.html"
+        spec = facecam.of_composition(comp) or {}
+        items.append({"at": m["at"], "dur": m["dur"], "cover": facecam.covers(comp),
+                      "enter": spec.get("enter", True), "exit": spec.get("exit", True)})
+    return facecam.joins(items)
+
+
 def motion_render_file(pid: str, item_id: str, signature: str) -> Path:
     return motion_dir(pid) / RENDERS_DIR / f"{item_id}-{signature}.mov"
 
@@ -1134,6 +1154,8 @@ def motion_states(pid: str, timeline: dict) -> dict[str, dict]:
         out[item["id"]] = {
             "html": f"/api/projects/{pid}/files/{MONTAGE_DIR}/{MOTION_DIR}/{item['id']}.html?v={int(comp.stat().st_mtime * 1000)}"
             if comp.is_file() else None,
+            "facecam": facecam.of_composition(comp),
+            "cover": facecam.covers(comp),
             "render": state, "progress": job.progress if job and not ready else (1.0 if ready else 0.0),
             "error": job.error if job and state == "error" else None,
         }

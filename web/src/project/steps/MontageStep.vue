@@ -25,7 +25,7 @@ import { addMedia, bladeAroll, bladeItem, frameStep, insertAroll, isVideo, pause
 import Preview from "./montage/Preview.vue";
 import StylePicker from "./montage/StylePicker.vue";
 import Timeline from "./montage/Timeline.vue";
-import { clipStarts, fxSpan, isImage, needsAnim, spanOf, tcd, trackLabel, TYPE_COLOR, type AnimState, type Beat, type AvailableMedia, type Broll, type MontageTask, type Motion, type Selection, type Shot, type Timeline as TL, type Track } from "./montage/types";
+import { brollPlaces, clipStarts, fxSpan, needsAnim, spanOf, tcd, trackLabel, TYPE_COLOR, type AnimState, type Beat, type AvailableMedia, type Broll, type MontageTask, type Motion, type Selection, type Shot, type Timeline as TL, type Track } from "./montage/types";
 import { useMontage } from "./montage/useMontage";
 import { useStoryboard } from "./montage/useStoryboard";
 
@@ -237,7 +237,7 @@ async function pickMedia(id: string, src: string) {
     // un autre média : le plan le montre depuis son début
     if (b.src !== src) b.start = 0;
     b.src = src;
-    if (isImage(src) && !["full", "left", "right"].includes(b.place)) b.place = "full";
+    if (src && !brollPlaces(src).includes(b.place)) b.place = "full";
   }, 150);
 }
 /** les images et vidéos de référence d'un motion */

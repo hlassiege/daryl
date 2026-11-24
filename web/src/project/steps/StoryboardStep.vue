@@ -19,7 +19,7 @@ import { act, store } from "../store";
 import { usePlaylist, type Piece } from "./derush/usePlaylist";
 import Preview from "./montage/Preview.vue";
 import StoryboardChat from "./storyboard/StoryboardChat.vue";
-import { BEAT_TYPES, isImage, tcd, TYPE_COLOR, ZOOM_STYLES, type Beat, type BeatType, type BeatWarning, type ZoomStyle } from "./montage/types";
+import { BEAT_TYPES, brollPlaces, tcd, TYPE_COLOR, ZOOM_STYLES, type Beat, type BeatType, type BeatWarning, type ZoomStyle } from "./montage/types";
 import { useMontage } from "./montage/useMontage";
 import { useStoryboard } from "./montage/useStoryboard";
 
@@ -105,8 +105,8 @@ function remove(b: Beat) {
 function change(b: Beat, key: "show" | "kind" | "place" | "anim" | "sfx" | "src" | "search", value: string) {
   SB.edit(() => {
     b[key] = value;
-    // une image sur un côté : plein écran, gauche ou droite seulement
-    if (key === "src" && isImage(value) && !["full", "left", "right"].includes(b.place)) b.place = "full";
+    // un B-roll n'a que les places de son média (une vidéo : plein écran ou face cam décalé)
+    if (key === "src" && value && !brollPlaces(value).includes(b.place)) b.place = "full";
   }, key === "show" || key === "search" ? 800 : 150);
 }
 /** La transition d'entrée ou de sortie au montage (null : coupe franche). */
@@ -123,7 +123,7 @@ function setType(b: Beat, type: BeatType) {
     if (type === "broll") {
       b.src ??= "";
       b.search ??= "";
-      if (!["full", "left", "right"].includes(b.place)) b.place = "full";
+      if (!brollPlaces(b.src).includes(b.place)) b.place = "full";
     }
   }, 150);
 }
@@ -447,10 +447,10 @@ onUnmounted(() => window.removeEventListener("keydown", onKey));
                   <RouterLink :to="`/p/${project.id}/ressources?add=youtube`">{{ tr("editing.storyboard.broll.goMedia") }}</RouterLink>
                 </span>
               </div>
-              <div v-if="isImage(b.src)">
+              <div v-if="b.src">
                 <span class="label">{{ tr("editing.storyboard.place") }} · <b class="place-name">{{ tr(`editing.storyboard.places.${b.place}`) }}</b></span>
                 <span class="placer">
-                  <button v-for="p in ['full', 'left', 'right']" :key="p" class="zone" :class="[p, { on: b.place === p }]"
+                  <button v-for="p in brollPlaces(b.src)" :key="p" class="zone" :class="[`at-${p}`, { on: b.place === p }]"
                     :title="tr(`editing.storyboard.places.${p}`)" @click="change(b, 'place', p)" />
                 </span>
               </div>
@@ -481,7 +481,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKey));
                 <span class="label">{{ tr("editing.storyboard.place") }} · <b class="place-name">{{ tr(`editing.storyboard.places.${b.place}`) }}</b></span>
                 <!-- l'écran en petit : on clique la zone où le visuel apparaît -->
                 <span class="placer">
-                  <button v-for="p in view.places" :key="p" class="zone" :class="[p, { on: b.place === p }]"
+                  <button v-for="p in view.places" :key="p" class="zone" :class="[`at-${p}`, { on: b.place === p }]"
                     :title="tr(`editing.storyboard.places.${p}`)" @click="change(b, 'place', p)" />
                 </span>
               </div>
@@ -637,12 +637,15 @@ textarea { padding: 8px 10px; resize: vertical; line-height: 1.5; }
 .zone { position: absolute; padding: 0; border: 1px dashed var(--dash); border-radius: 2px; background: #fff; cursor: pointer; }
 .zone:hover { border-color: var(--ink); }
 .zone.on { background: #7C5CE0; border: 1px solid #7C5CE0; }
-.zone.full { left: 38%; right: 38%; top: 32%; bottom: 32%; }
-.zone.left { left: 5%; top: 30%; bottom: 30%; width: 28%; }
-.zone.right { right: 5%; top: 30%; bottom: 30%; width: 28%; }
-.zone.top { left: 8%; right: 8%; top: 6%; height: 18%; }
-.zone.lower { left: 8%; right: 8%; bottom: 6%; height: 18%; }
-.zone.full.on { left: 4%; right: 4%; top: 6%; bottom: 6%; opacity: .35; z-index: 0; }
+.zone.at-full { left: 38%; right: 38%; top: 32%; bottom: 32%; }
+.zone.at-left { left: 5%; top: 30%; bottom: 30%; width: 28%; }
+.zone.at-right { right: 5%; top: 30%; bottom: 30%; width: 28%; }
+.zone.at-top { left: 8%; right: 8%; top: 6%; height: 18%; }
+.zone.at-lower { left: 8%; right: 8%; bottom: 6%; height: 18%; }
+.zone.at-full.on { left: 4%; right: 4%; top: 6%; bottom: 6%; opacity: .35; z-index: 0; }
+/* face cam décalé : une fine carte au bord droit ; choisie, la carte à sa taille (la zone libre reste à gauche) */
+.zone.at-aside { right: 1%; top: 28%; bottom: 28%; width: 3%; }
+.zone.at-aside.on { right: 4.5%; top: 17%; bottom: 17%; width: 21%; border-radius: 4px; opacity: .5; pointer-events: none; }
 .anim { border-radius: 4px; overflow: hidden; }
 .type-select { font-size: 11.5px; padding: 1px 4px; color: var(--c); font-weight: 600; border-color: var(--c); }
 .framer { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg-soft); cursor: crosshair; overflow: hidden; }

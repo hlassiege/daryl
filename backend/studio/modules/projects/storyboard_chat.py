@@ -72,8 +72,9 @@ douces, cut = saut net pour un aparté face caméra ou une chute, slow = poussé
 `scale` 1.12 léger à 1.35 serré, 1.05 à 1.15 en slow ; `x` / `y` pour garder son visage au centre du \
 cadre), 2 à 6 s (slow : 5 à 15 s) ; jamais sous un visuel plein écran ;
 - broll : un plan de coupe, 3 à 8 s. `media` = le src exact d'un média visuel de la liste (une vidéo \
-passe en plein écran ; une image est animée en plein écran ou sur un côté, comme un portrait, selon \
-`place`) ; si aucun ne convient, `media` vide et `search` = la recherche à faire pour le trouver ; pour une vidéo, \
+passe en plein écran ou en face cam décalé ; une image est animée en plein écran, sur un côté comme un \
+portrait, ou en face cam décalé, selon `place` ; `aside`, le face cam décalé, pour un plan qu'il commente \
+ou qui sert de preuve : son visage reste à l'écran) ; si aucun ne convient, `media` vide et `search` = la recherche à faire pour le trouver ; pour une vidéo, \
 `start` = la seconde du média où le plan commence, s'il désigne un passage précis ;
 - transition : un carton animé plein écran au changement de partie ; la vidéo s'arrête dessous \
 (image noire, voix coupée) environ 3 secondes, le temps de lire le titre, puis la voix reprend sur \
@@ -264,6 +265,8 @@ def apply(pid: str, output: dict) -> dict:
             b["search"] = u["search"].strip()[:200]
         if b["type"] == "broll" and "start" in u:
             b["start"] = storyboard.start_of(u["start"])
+        if b["type"] == "broll":
+            b["place"] = storyboard.broll_place(b.get("src", ""), b.get("place"))
         for key in ("enter", "exit"):
             if isinstance(u.get(f"{key}_fx"), str):
                 b[key] = storyboard.end_of(b["type"], u[f"{key}_fx"])

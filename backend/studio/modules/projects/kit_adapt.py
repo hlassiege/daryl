@@ -13,7 +13,7 @@ from ...core import jobs
 from ...core.tasks import TaskContext
 from ..animations import kit
 from ..settings.service import language_name
-from . import library, service
+from . import facecam, library, service
 
 KIND = "kit_adapt"
 
@@ -84,7 +84,8 @@ def view() -> list[dict]:
 
 
 def _prompt(card_html: str, card: dict) -> str:
-    examples = [p for p in kit.examples() if not kit.is_mine(p)]
+    # pas le face cam décalé : son fond opaque contredirait la règle d'une animation posée sur la vidéo
+    examples = [p for p in kit.examples() if not kit.is_mine(p) and not facecam.of_composition(p)]
     parts = [f"L'inspiration : « {card['title']} » ({card['description']})", "<inspiration>", card_html, "</inspiration>", "",
              "La charte du kit (style.css) :", "<style.css>", kit.style_css(), "</style.css>", ""]
     for p in examples:

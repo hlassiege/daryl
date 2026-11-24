@@ -8,7 +8,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import BeatImage from "./BeatImage.vue";
 import type { ImageTab } from "./BeatImageModal.vue";
-import { BEAT_TYPES, isImage, needsAnim, tcd, TYPE_COLOR, type AnimState, type Beat, type BeatType, type Visual } from "./types";
+import { BEAT_TYPES, bareVideo, brollPlaces, needsAnim, tcd, TYPE_COLOR, type AnimState, type Beat, type BeatType, type Visual } from "./types";
 
 const props = defineProps<{ beat: Beat; anims: Record<string, AnimState>; visuals: Visual[]; places: string[]; imagePopup: ImageTab | null }>();
 const emit = defineEmits<{
@@ -23,7 +23,7 @@ const { t: tr } = useI18n();
 const anim = computed(() => props.anims[props.beat.id]);
 const live = computed(() => ["queued", "running"].includes(anim.value?.status ?? ""));
 /** zoom et B-roll vidéo se posent tels quels ; un B-roll sans média attend le sien */
-const placeable = computed(() => props.beat.type === "zoom" || (props.beat.type === "broll" && !!props.beat.src && !isImage(props.beat.src)));
+const placeable = computed(() => props.beat.type === "zoom" || bareVideo(props.beat));
 
 function setType(type: BeatType) {
   emit("change", (b) => {
@@ -56,10 +56,10 @@ function setType(type: BeatType) {
     <textarea class="input area" rows="4" :value="beat.show" :placeholder="tr(`editing.storyboard.showPh.${beat.type}`)"
       @input="emit('change', (b) => { b.show = ($event.target as HTMLTextAreaElement).value; }, 800)" />
 
-    <label v-if="beat.type === 'motion' || (beat.type === 'broll' && isImage(beat.src))" class="f">
+    <label v-if="beat.type === 'motion' || (beat.type === 'broll' && !!beat.src)" class="f">
       {{ tr("editing.storyboard.place") }}
       <select :value="beat.place" @change="emit('change', (b) => { b.place = ($event.target as HTMLSelectElement).value; }, 150)">
-        <option v-for="p in beat.type === 'broll' ? ['full', 'left', 'right'] : places" :key="p" :value="p">{{ tr(`editing.storyboard.places.${p}`) }}</option>
+        <option v-for="p in beat.type === 'broll' ? brollPlaces(beat.src) : places" :key="p" :value="p">{{ tr(`editing.storyboard.places.${p}`) }}</option>
       </select>
     </label>
 

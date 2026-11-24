@@ -289,7 +289,7 @@ export default {
       counter: "Number", diagram: "Diagram", comparison: "Comparison", timeline: "Timeline", list: "List",
       logo: "Logo", screenshot: "Screenshot", quote: "Quote", map: "Map", other: "Other",
     },
-    places: { full: "Full screen", left: "Left", right: "Right", top: "Top", lower: "Bottom" },
+    places: { full: "Full screen", left: "Left", right: "Right", top: "Top", lower: "Bottom", aside: "Face cam aside" },
     warnings: {
       anchor: "The words “{text}” are no longer in the timeline (cut passage?)",
       late: "Off by {delta} s from “{text}”",

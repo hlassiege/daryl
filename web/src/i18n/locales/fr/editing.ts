@@ -289,7 +289,7 @@ export default {
       counter: "Chiffre", diagram: "Schéma", comparison: "Comparaison", timeline: "Chronologie", list: "Liste",
       logo: "Logo", screenshot: "Capture", quote: "Citation", map: "Carte", other: "Autre",
     },
-    places: { full: "Plein écran", left: "Gauche", right: "Droite", top: "Haut", lower: "Bas" },
+    places: { full: "Plein écran", left: "Gauche", right: "Droite", top: "Haut", lower: "Bas", aside: "Face cam décalé" },
     warnings: {
       anchor: "Les mots « {text} » ne sont plus dans la timeline (passage coupé ?)",
       late: "Décalé de {delta} s par rapport à « {text} »",

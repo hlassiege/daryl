@@ -47,7 +47,11 @@ export interface Timeline {
 }
 export type Track = keyof Timeline;
 
-export interface MotionState { html: string | null; render: string; progress: number; error: string | null }
+/** `facecam` : le face cam décalé que demande la composition (data-facecam sur son #stage, facecam.ts), ou null ;
+ *  `cover` : la composition couvre toute l'image (fond opaque) */
+export interface MotionState { html: string | null; render: string; progress: number; error: string | null; facecam?: FacecamSpec | null; cover?: boolean }
+/** `enter` / `exit` : false quand la composition coupe le trajet de la carte (data-facecam-enter|exit="cut"). */
+export interface FacecamSpec { side: "right"; x: number; enter?: boolean; exit?: boolean }
 
 export interface MontageMessage {
   role: "user" | "ai"; text: string; at: number; tools?: string[]; changed?: boolean;
@@ -122,8 +126,15 @@ export const isImage = (src?: string) => !!src && IMAGE.test(src);
 export const beatImages = (b: Beat): string[] => b.images ?? (b.type === "motion" && isImage(b.src) ? [b.src!] : []);
 /** L'image montrée sur la slide d'un beat : celle d'un B-roll, la première d'un motion. */
 export const slideImage = (b: Beat): string | undefined => b.type === "motion" ? beatImages(b).find(isImage) : isImage(b.src) ? b.src : undefined;
-/** Le beat passe par une animation écrite par Daryl ; sinon (zoom, B-roll vidéo) il est posé tel quel. */
-export const needsAnim = (b: Beat) => b.type === "motion" || b.type === "transition" || (b.type === "broll" && isImage(b.src));
+/** Les places d'un B-roll : une image en plein écran, sur un côté ou en face cam décalé ; une vidéo en plein écran
+ * (posée telle quelle) ou en face cam décalé. Sans média, toutes (le média dira). */
+export const brollPlaces = (src?: string): string[] =>
+  !src || isImage(src) ? ["full", "left", "right", "aside"] : ["full", "aside"];
+/** Le beat passe par une animation écrite par Daryl ; sinon (zoom, B-roll vidéo plein écran) il est posé tel quel. */
+export const needsAnim = (b: Beat) => b.type === "motion" || b.type === "transition"
+  || (b.type === "broll" && (isImage(b.src) || (!!b.src && b.place === "aside")));
+/** Un B-roll vidéo posé tel quel sur la piste B-roll (plein écran), sans composition. */
+export const bareVideo = (b: Beat) => b.type === "broll" && !!b.src && !isImage(b.src) && b.place !== "aside";
 /** La couleur de chaque type de beat (bande de rythme, cartes, timeline). */
 export const TYPE_COLOR: Record<BeatType, string> = { motion: "#7C5CE0", zoom: "#D9971E", broll: "#2A9D8F", transition: "#3B7DD8" };
 

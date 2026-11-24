@@ -5,8 +5,9 @@ Storyboard de l'habillage de la vidéo longue : Daryl propose d'abord une liste 
 Quatre types de beats :
 - motion : un visuel animé (HyperFrames) au-dessus de la vidéo, à sa place à l'écran ;
 - zoom : un recadrage de l'A-roll (piste zooms), posé tel quel : progressif (smooth), net (cut) ou lent (slow) ;
-- broll : un plan de coupe. Une vidéo va sur la piste B-roll ; une image est animée comme un motion
-  (plein écran ou sur un côté) ; sans média, c'est une suggestion « à trouver » (`search`) ;
+- broll : un plan de coupe. Une vidéo plein écran va sur la piste B-roll ; une image est animée comme un motion
+  (plein écran, sur un côté ou en face cam décalé), une vidéo en face cam décalé aussi ; sans média, c'est une
+  suggestion « à trouver » (`search`) ;
 - transition : un enchaînement animé plein écran, court, au changement de partie.
 
 L'auteur pose aussi des beats à la main sur la timeline du montage (`origin` "user") : un passage et une consigne
@@ -90,13 +91,20 @@ MIN_SPAN = 0.3
 BROLL_DUR = (2.0, 10.0)
 MAX_VISUALS = 300
 KINDS = ["counter", "diagram", "comparison", "timeline", "list", "logo", "screenshot", "quote", "map", "other"]
-PLACES = ["full", "left", "right", "top", "lower"]
+PLACES = ["full", "left", "right", "top", "lower", "aside"]
 # un motion plein écran recouvre la vidéo : sans fond opaque, on la voit à travers
 FULL_SCREEN = ("Plein écran : un calque au-dessus de la vidéo, sur un fond opaque de la charte qui couvre tout le cadre "
                "du début à la fin (il entre en premier, sort en dernier) : la vidéo ne doit jamais se voir dessous.")
 # pour Daryl : ce que chaque place veut dire à l'écran
 PLACE_TEXT = {"full": "plein écran", "left": "tiers gauche de l'image", "right": "tiers droit de l'image",
-              "top": "bandeau en haut de l'image", "lower": "bandeau en bas de l'image"}
+              "top": "bandeau en haut de l'image", "lower": "bandeau en bas de l'image",
+              "aside": "face cam décalé (la personne passe en carte à droite, le visuel prend le reste de l'image)"}
+# un motion « face cam décalé » : le montage pose la personne en carte (facecam.py), la composition fait le reste
+ASIDE = ("Face cam décalé : pars du modèle montage/motion/exemples/exemple-face-cam-decale.html et garde son contrat "
+         "(data-facecam=\"right\" et data-facecam-x sur #stage, fond .facecam-bg opaque du premier au dernier instant, "
+         ".facecam-slot à sa place exacte, rien à droite de x = 1350 px). Le montage fait entrer et sortir la personne "
+         "(0,6 s) : n'anime ni ne dessine son image. data-facecam-x : où est son visage dans l'image filmée (fraction "
+         "de la largeur), lu sur les images de la vidéo.")
 # images de la vidéo montrées à Daryl pour qu'il voie où est la personne (en fraction de la durée)
 FRAME_AT = (0.2, 0.5, 0.8)
 
@@ -133,7 +141,8 @@ SCHEMA = {
                     "place": {"type": "string", "enum": PLACES,
                               "description": "full : plein écran ; left / right : le tiers gauche / droit de "
                                              "l'image, du côté libre (pas sur le visage) ; top / lower : un bandeau "
-                                             "en haut / en bas de l'image."},
+                                             "en haut / en bas de l'image ; aside : face cam décalé (la personne en "
+                                             "carte à droite, le visuel au centre sur le fond de la charte)."},
                     "motion": {
                         "type": "object",
                         "required": ["enter", "hold", "exit"],
@@ -145,10 +154,10 @@ SCHEMA = {
                     },
                     "sfx": {"type": "string", "description": "Le `src` exact d'un des sons disponibles listés dans "
                                                              "le message, pour l'entrée, ou vide."},
-                    "enter_fx": {"type": "string", "enum": ["", *transitions.IDS],
+                    "enter_fx": {"type": "string", "enum": ["", *transitions.OVERLAY_IDS],
                                  "description": "Motion et broll : la transition d'entrée au montage (id de la "
                                                 "bibliothèque), ou vide pour une coupe franche."},
-                    "exit_fx": {"type": "string", "enum": ["", *transitions.IDS],
+                    "exit_fx": {"type": "string", "enum": ["", *transitions.OVERLAY_IDS],
                                 "description": "Motion et broll : la transition de sortie, ou vide."},
                     "zoom": {
                         "type": "object",
@@ -269,10 +278,23 @@ def media_of_plan(pid: str, url: str) -> str:
     return ""
 
 
+def broll_places(src: str) -> tuple[str, ...]:
+    """Les places d'un B-roll : une image en plein écran, sur un côté ou en face cam décalé ; une vidéo en plein écran
+    (posée telle quelle sur la piste B-roll) ou en face cam décalé. Sans média, toutes : le média dira."""
+    return ("full", "aside") if media_kind(src) == "video" else ("full", "left", "right", "aside")
+
+
+def broll_place(src: str, place) -> str:
+    """La place d'un B-roll, ramenée à celles de son média (plein écran sinon)."""
+    return place if place in broll_places(src) else "full"
+
+
 def needs_anim(beat: dict) -> bool:
     """Le beat passe par une composition HyperFrames écrite par Daryl (sinon il est posé tel quel)."""
     kind = beat.get("type", "motion")
-    return kind in ("motion", "transition") or (kind == "broll" and media_kind(beat.get("src", "")) == "image")
+    media = media_kind(beat.get("src", ""))
+    return kind in ("motion", "transition") or (
+        kind == "broll" and (media == "image" or (media == "video" and beat.get("place") == "aside")))
 
 
 def zoom_of(raw) -> dict:
@@ -312,10 +334,14 @@ secondes ; varie les styles. Environ un toutes les 20 à 40 secondes, jamais pen
 ce qu'il appuie, en quelques mots.
 - broll : un plan de coupe qui montre ce dont il parle (un lieu, un objet, une personne, une action, \
 un site) à la place de son visage, 3 à 8 secondes. `media` = le src exact d'un média visuel de la \
-liste quand l'un d'eux convient (d'après son nom et sa description) : une vidéo passe en plein écran ; \
-une image est mise en scène, en plein écran (`place` full) ou sur un côté comme un portrait (`left` / \
-`right`) : dans `motion`, des gestes nets calés sur ses mots (ce qui s'isole, se surligne, se détache, \
-au mot qui le nomme), pas « fondu + lent zoom ». Sinon `media` vide, `search` = la recherche à faire pour le trouver (mots-clés concrets, en \
+liste quand l'un d'eux convient (d'après son nom et sa description) : une vidéo passe en plein écran \
+(`place` full) ou en face cam décalé (`aside`) ; une image est mise en scène, en plein écran (`full`), sur \
+un côté comme un portrait (`left` / `right`) ou en face cam décalé (`aside`) : dans `motion`, des gestes \
+nets calés sur ses mots (ce qui s'isole, se surligne, se détache, au mot qui le nomme), pas « fondu + lent \
+zoom ». Le face cam décalé (il passe en carte à droite, le média au centre sur le fond de la charte) va au \
+plan qu'il commente, qu'il pointe ou qui sert de preuve (une archive, un document, un extrait) : son \
+visage reste à l'écran. Le plein écran nu reste pour l'immersion (une ambiance, un lieu, un moment fort). \
+Varie les places d'un B-roll à l'autre. Sinon `media` vide, `search` = la recherche à faire pour le trouver (mots-clés concrets, en \
 {lang}) et `show` = le plan idéal ; l'auteur le trouvera ou le tournera.
 - transition : un carton animé plein écran au changement de partie ou de chapitre, une par \
 changement au plus. La vidéo s'arrête dessous (image noire, voix coupée) environ 3 secondes, le temps \
@@ -327,7 +353,7 @@ précédente. Lis les deux ou trois phrases autour : une chute, un commentaire o
 courte qui suit (« Et ça, c'est pas bon. », « Voilà. », « Bref, ça marchait. ») appartient encore à \
 la partie précédente, la transition vient APRÈS elle. Jamais au milieu d'une phrase ni entre une \
 question et sa réponse, une idée et son explication ; sans frontière nette, pas de transition.
-`kind`, `anim` et `motion` ne servent qu'aux motions (et `place` aux motions et aux images) ; `sfx` \
+`kind`, `anim` et `motion` ne servent qu'aux motions (et `place` aux motions et aux B-rolls) ; `sfx` \
 aux motions, B-roll et transitions.
 
 L'auteur a déjà prévu des plans dans son script (les « plans du script », P1, P2…) : ce sont les \
@@ -365,7 +391,9 @@ noms propres, moments forts. Laisse respirer : une vidéo longue est d'abord un 
 - place : "left" ou "right" (le tiers de l'image du côté libre : regarde les images de la vidéo \
 citées dans le message pour voir où est la personne, jamais sur son visage), "top" ou "lower" (un \
 bandeau en haut ou en bas) par défaut ; "full" (plein écran) seulement pour les moments clés ou les \
-schémas qui ont besoin de place ;
+schémas qui ont besoin de place ; "aside" (face cam décalé : la personne passe en carte à droite, le \
+visuel prend le centre sur le fond de la charte) quand le visuel a besoin de place mais que son visage \
+doit rester à l'écran (un document, un chiffre fort, un schéma qu'il commente) ;
 - le mouvement suit la parole : chaque élément apparaît sur le mot qui le nomme ; pas d'oscillation \
 décorative ; une courte immobilité avant le moment fort ;
 - pas de chevauchement entre deux beats qui occupent l'écran (motion, broll, transition), ni entre \
@@ -619,7 +647,7 @@ def prompt(project: dict, timeline: dict, lines: list[dict], total: float, densi
                     for a in anims), ""]
     if "motion" in types or "broll" in types:
         parts += ["Les transitions de la bibliothèque (`enter_fx` / `exit_fx` = l'id exact, ou vide) :",
-                  *transitions.prompt_lines(), ""]
+                  *transitions.prompt_lines(overlay=True), ""]
     if sfx:
         parts += ["Les sons disponibles (`sfx` = le src exact, ou vide ; un son seulement quand l'entrée le mérite) :",
                   *(f"- {x['src']}" + (f" · {x['description']}" if x["description"] else "") for x in sfx), ""]
@@ -800,7 +828,8 @@ def end_of(kind: str, value) -> dict | None:
         return None
     if isinstance(value, str):
         value = {"fx": value, "dur": transitions.DEFAULT_DUR}
-    return transitions.clean(value) if isinstance(value, dict) and value.get("fx") in transitions.IDS else None
+    return (transitions.clean(value, overlay=True)
+            if isinstance(value, dict) and value.get("fx") in transitions.OVERLAY_IDS else None)
 
 
 def ends_of(kind: str, enter, exit_) -> dict:
@@ -848,6 +877,7 @@ def make_beat(spec: dict, words: list[cues.Word], a: int, b: int | None, total: 
         if not src and plan:
             src = next(iter(plan["media"]), "")
         beat["src"] = src
+        beat["place"] = broll_place(src, beat["place"])
         beat["search"] = (spec.get("search") or "").strip()[:200] if not src else ""
         beat["start"] = start_of(spec.get("start"))
     return beat
@@ -968,8 +998,7 @@ def retype(b: dict, kind) -> None:
         b.setdefault("src", images[0] if images else "")
         b.setdefault("search", "")
         b.setdefault("start", 0.0)
-        if b.get("place") not in ("full", "left", "right"):
-            b["place"] = "full"
+        b["place"] = broll_place(b["src"], b.get("place"))
 
 
 def edit(pid: str, changes: list[dict]) -> None:
@@ -1018,6 +1047,8 @@ def edit(pid: str, changes: list[dict]) -> None:
             b["kind"] = c["kind"]
         if c.get("place") in PLACES:
             b["place"] = c["place"]
+        if b["type"] == "broll":
+            b["place"] = broll_place(b.get("src", ""), b.get("place"))
         if isinstance(c.get("sfx"), str):
             b["sfx"] = resolve_sfx(c["sfx"], sfx)
         if isinstance(c.get("anim"), str):
@@ -1165,8 +1196,8 @@ def _ends(beat: dict) -> dict:
 
 def compose(pid: str, only: list[str] | None = None) -> dict:
     """Fait entrer au montage les beats cochés pas encore faits (ceux de `only` s'il est donné), à la place et à la
-    durée validées : un zoom ou un B-roll vidéo est posé tel quel ; un motion, une transition ou une image devient
-    un motion (et son son d'entrée), dont Daryl écrit ensuite la composition.
+    durée validées : un zoom ou un B-roll vidéo plein écran est posé tel quel ; un motion, une transition, une image
+    ou une vidéo en face cam décalé devient un motion (et son son d'entrée), dont Daryl écrit ensuite la composition.
     Rend {motions: ids des motions à écrire, placed: beats posés, skipped: beats écartés car la place est prise,
     missing: B-roll sans média}."""
     board = load(pid)
@@ -1221,7 +1252,7 @@ def compose(pid: str, only: list[str] | None = None) -> dict:
             changed = True
             continue
         mid = None
-        if kind == "broll" and media_kind(b["src"]) == "video":
+        if kind == "broll" and not needs_anim(b):
             src = montage._resolve_src(pid, b["src"])
             if not src:
                 out["missing"].append(b["id"])
@@ -1234,7 +1265,7 @@ def compose(pid: str, only: list[str] | None = None) -> dict:
                                       "out": round(end, 3), **_ends(b), "beat": b["id"]})
         else:
             if kind == "broll":
-                # l'image, à côté des compositions
+                # l'image ou la vidéo, à côté des compositions
                 if not copy_image(pid, b):
                     out["missing"].append(b["id"])
                     continue
@@ -1244,7 +1275,7 @@ def compose(pid: str, only: list[str] | None = None) -> dict:
                     copy_image(pid, b, src)
             mid = next_id("motion")
             timeline["motion"].append({"id": mid, "at": b["at"], "dur": b["dur"], "title": b["show"][:60],
-                                       "kind": "image" if kind == "broll" else "transition" if kind == "transition"
+                                       "kind": media_kind(b["src"]) if kind == "broll" else "transition" if kind == "transition"
                                        else b["kind"], "idea": b["show"], **_ends(b), "beat": b["id"]})
             out["motions"].append(mid)
             if kind == "transition":
@@ -1345,10 +1376,36 @@ def image_brief(pid: str, b: dict) -> list[str]:
         "seulement s'il a une raison.")
     if b["place"] == "full":
         lines.append(f"- {FULL_SCREEN}")
+    elif b["place"] == "aside":
+        lines.append(f"- {ASIDE} L'image est le visuel : posée dans la zone libre, à gauche de la carte.")
     else:
         lines.append("- Comme un portrait sur le côté : encadrée, avec une ombre, elle entre depuis son bord, reste "
                      "posée pendant qu'il parle, puis repart ; rien sur son visage à lui.")
     return lines
+
+
+def video_brief(pid: str, b: dict) -> list[str]:
+    """La fiche d'une vidéo de B-roll mise en scène en face cam décalé : le passage à jouer, et comment la poser."""
+    path = montage.motion_dir(pid) / image_file(b)
+    info = media.probe(path)
+    w, h, length = info.get("width"), info.get("height"), info.get("duration")
+    size = f", {w}×{h} px" if w and h else ""
+    start = min(b.get("start") or 0.0, max(0.0, length - 0.5)) if length else b.get("start") or 0.0
+    still = video_still(path)
+    seen = f" Une image tirée d'elle : {still.relative_to(path.parent).as_posix()} (Read)." if still else ""
+    return [
+        f"- Une vidéo à mettre en scène : {image_file(b)}{size}"
+        + (f", {length:.1f} s" if length else "") + f", place : {PLACE_TEXT['aside']}.{seen}",
+        f"- {ASIDE}",
+        f"- La vidéo est le visuel, dans la zone libre à gauche de la carte : <video src=\"{image_file(b)}\" muted "
+        f"playsinline>, data-start / data-duration sur toute la composition, data-media-start=\"{start:.2f}\" (le "
+        "passage choisi). Elle JOUE (jamais en image figée), cadrée comme un écran : coins arrondis, ombre, à sa taille "
+        "nette (jamais au-delà de sa résolution), sans rien par-dessus son centre.",
+        "- Niveau attendu : un monteur pro, pas un lecteur vidéo posé là. Un geste net (0,35 à 0,6 s, ease expo ou "
+        "power3) sur le mot qui le motive : la fenêtre avance vers le spectateur, un détail s'isole (le reste "
+        "s'assombrit), la source s'affiche en petit (média, année) ; entre deux gestes, le cadre reste fixe (au plus "
+        "une dérive de 2 % sur tout le plan). Ni Ken Burns ni fondu par défaut.",
+    ]
 
 
 def video_still(path: Path) -> Path | None:
@@ -1427,11 +1484,13 @@ def brief(pid: str, ids: list[str]) -> str:
                          f"au milieu (vers {m['dur'] / 2:.2f} s), entrée et sortie rapides et franches ; ce qu'elle "
                          "affiche se lit d'un coup d'œil. Ici pas de marge : elle couvre tout le cadre.")
         elif kind == "broll":
-            lines += image_brief(pid, b)
+            lines += video_brief(pid, b) if media_kind(b["src"]) == "video" else image_brief(pid, b)
         else:
             lines.append(f"- Type : {b['kind']} · place : {PLACE_TEXT.get(b['place'], b['place'])}")
             if b["place"] == "full":
                 lines.append(f"- {FULL_SCREEN}")
+            elif b["place"] == "aside":
+                lines.append(f"- {ASIDE}")
             if b.get("anim"):
                 lines.append(f"- Base : l'animation du kit montage/motion/exemples/{b['anim']} (adapte-la, garde sa mécanique)")
             lines += motion_media_brief(pid, b)

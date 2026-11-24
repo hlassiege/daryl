@@ -1,0 +1,115 @@
+<!doctype html>
+<!--
+  EXEMPLE (format youtube) : face cam décalé. La personne quitte le plein cadre pour une
+  carte portrait à droite, et l'animation prend le centre de l'image sur le fond de la
+  charte. Ici une foule de 100 points : presque tous s'effacent et tombent, un seul reste
+  et prend la couleur d'accent, puis la phrase arrive. À utiliser quand une idée a besoin
+  de place (un chiffre, un document, un schéma) sans perdre le visage de vue.
+  Temps 0 = début de la slide.
+-->
+<!--
+  Le contrat du face cam décalé :
+  - data-facecam="right" sur #stage : le montage pose la vidéo dans une carte au-dessus de
+    la composition. Elle arrive du plein cadre en 0,6 s et y repart pendant les 0,6
+    dernières secondes : la composition n'anime pas la personne, elle ne la dessine pas.
+  - data-facecam-x : où est le visage dans l'image filmée, en fraction de la largeur
+    (0,5 = au centre) ; la carte se centre dessus. À lire sur les images de la vidéo.
+  - Le fond (.facecam-bg) est opaque, couvre tout le cadre et reste du premier au dernier
+    instant : la carte part du plein cadre, c'est elle qui le découvre.
+  - Rien ne passe à droite de x = 1350 px (la carte et sa marge). Le liseré et l'ombre
+    autour de la carte (.facecam-slot, sa place exacte : ne pas changer ses mesures)
+    apparaissent une fois la carte posée et disparaissent avant qu'elle reparte.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../style.css">
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+<style>
+  /* le face cam décalé : le fond de la charte, et la place exacte de la carte (backend projects/facecam.py) */
+  .facecam-bg {
+    position: absolute; inset: 0;
+    background: var(--paper-grain, linear-gradient(transparent, transparent)), var(--card);
+  }
+  .facecam-bg::after {
+    content: ""; position: absolute; inset: 0; opacity: .35;
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 96px 96px; background-position: -1px -1px;
+  }
+  .facecam-slot {
+    position: absolute; left: 1430px; top: 181px; width: 404px; height: 718px; border-radius: 27px;
+    outline: 6px solid var(--accent); box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
+  }
+
+  /* le contenu : centré dans la zone libre (80 → 1350 px) */
+  .crowd { position: absolute; left: 166px; top: 300px; width: 1098px; height: 258px; }
+  .crowd i {
+    position: absolute; width: 34px; height: 34px; border-radius: 50%; background: var(--text);
+  }
+  .headline {
+    position: absolute; left: 80px; width: 1270px; top: 680px; text-align: center;
+    font-size: 104px; font-weight: 700; line-height: 1; letter-spacing: -.03em; color: var(--text);
+  }
+  .headline b { color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="stage" class="youtube" data-composition-id="exemple-face-cam-decale" data-duration="9" data-hero="4"
+     data-facecam="right" data-facecam-x="0.5">
+  <div class="facecam-bg"></div>
+  <div class="facecam-slot"></div>
+  <div class="crowd"></div>
+  <div class="headline"><b>1</b> sur 100 va au bout</div>
+</div>
+<script>
+  window.__timelines = window.__timelines || {};
+  const tl = gsap.timeline({ paused: true });
+  const css = getComputedStyle(document.documentElement);
+  // GSAP anime des couleurs, pas des var(--…)
+  const accent = css.getPropertyValue("--accent").trim();
+  const line = css.getPropertyValue("--line").trim();
+  const D = 9;
+
+  // la foule : 20 × 5 points, un seul gardé ; un hasard figé (pas de Math.random : le rendu doit être identique)
+  const crowd = document.querySelector(".crowd");
+  const KEEP = 46;
+  const rand = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const dots = [];
+  for (let i = 0; i < 100; i++) {
+    const d = document.createElement("i");
+    d.style.left = `${(i % 20) * 56}px`;
+    d.style.top = `${Math.floor(i / 20) * 56}px`;
+    crowd.appendChild(d);
+    dots.push(d);
+  }
+  const others = dots.filter((_, i) => i !== KEEP);
+
+  gsap.set(".facecam-slot, .headline", { autoAlpha: 0 });
+  gsap.set(dots, { scale: 0 });
+
+  // la foule se forme pendant que la carte se pose, depuis le centre
+  tl.to(dots, { scale: 1, duration: 0.35, ease: "back.out(2)", stagger: { each: 0.006, from: "center" } }, 0.2);
+  // le liseré autour de la carte, une fois posée
+  tl.fromTo(".facecam-slot", { autoAlpha: 0, scale: 1.04 }, { autoAlpha: 1, scale: 1, duration: 0.3, ease: "power2.out" }, 0.55);
+
+  // tous abandonnent sauf un : ils pâlissent et tombent, chacun à sa façon
+  tl.to(others, {
+    backgroundColor: line, opacity: 0.45, duration: 0.6, ease: "power2.in",
+    y: (i) => 30 + rand(i, 1) * 60, x: (i) => (rand(i, 2) - 0.5) * 30, scale: (i) => 0.55 + rand(i, 3) * 0.25,
+    stagger: { each: 0.008, from: "random" },
+  }, 2.0);
+  tl.to(dots[KEEP], { backgroundColor: accent, scale: 1.5, duration: 0.45, ease: "back.out(3)" }, 2.6);
+
+  // la phrase
+  tl.fromTo(".headline", { y: 40 }, { y: 0, duration: 0.6, ease: "power3.out" }, 3.1)
+    .to(".headline", { autoAlpha: 1, duration: 0.3 }, 3.1);
+
+  // sortie : le contenu, puis le liseré, avant que la carte reparte (D − 0,6 s) ; le fond reste jusqu'au bout
+  tl.to(".headline, .crowd", { autoAlpha: 0, y: -20, duration: 0.35, ease: "power2.in" }, D - 1.0);
+  tl.to(".facecam-slot", { autoAlpha: 0, duration: 0.15 }, D - 0.75);
+  tl.set({}, {}, D);
+
+  window.__timelines["exemple-face-cam-decale"] = tl;
+</script>
+</body>
+</html>
