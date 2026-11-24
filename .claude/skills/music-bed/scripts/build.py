@@ -13,12 +13,16 @@ Config (paths relative to the scratch dir unless absolute):
     "length": 94.2,               # seconds kept
     "fade_in": 0.8, "fade_out": 1.5,
     "level": -18.5,               # optional: short-term LUFS ceiling (flattens a track that swells)
-    "dips": [[385.05, 386.65, -18]]  # optional: extra dips in timeline time (a meme inside the section)
+    "dips": [[385.05, 386.65, -18]],  # optional: extra dips in timeline time (a meme inside the section)
+    "fade_into_blank": true       # optional: the cue ends in a pause (blank before a punchline) and should fade down
+                                  # into it instead of opening up; leave it out when the music should build up instead
   }]
 }
 Writes data/projects/<pid>/assets/music/<name>.wav and <scratch>/cues.json (ready for apply.py).
 The ducking is baked into the files (the studio has no volume automation yet): pauses >= 0.9 s open up,
-the music goes back down 0.05 s before the voice resumes.
+the music goes back down 0.05 s before the voice resumes. With "fade_into_blank", the pause the cue ends in
+doesn't open up: the music fades down from END_LEAD s before it to its end (the user asked for it before two
+punchlines; not a rule: sometimes the music should build up into the cut).
 """
 import json
 import sys
@@ -29,6 +33,8 @@ import numpy as np
 from common import SR, lufs, project_dir, read_pcm, short_term, work_dir, write_wav
 
 MIN_PAUSE = 0.9
+# a cue ending in a pause (the blank before a punchline) starts fading this long before the pause
+END_LEAD = 0.5
 
 
 def smooth(x):
@@ -67,8 +73,15 @@ def main() -> None:
         n, at = len(x), c["at"]
         t = at + np.arange(n) / SR
         opened = np.zeros(n)
+        end = at + n / SR
+        fade_out = c.get("fade_out") or 0
         for a, b in gaps:
-            if b < at or a > at + n / SR:
+            if b < at or a > end:
+                continue
+            if c.get("fade_into_blank") and a > at and b > end - 0.3:
+                # the blank before a punchline: the cue ends in it, so the music fades down from just before it
+                # instead of opening up
+                fade_out = max(fade_out, end - (a - END_LEAD))
                 continue
             opened = np.maximum(opened, smooth(np.minimum((t - (a + 0.1)) / 0.5, ((b - 0.05) - t) / 0.4)))
         db = duck * (1 - opened)
@@ -78,8 +91,8 @@ def main() -> None:
         rel = np.arange(n) / SR
         if c.get("fade_in"):
             g *= smooth(rel / c["fade_in"])
-        if c.get("fade_out"):
-            g *= smooth((n / SR - rel) / c["fade_out"])
+        if fade_out:
+            g *= smooth((n / SR - rel) / fade_out)
         y = x * g[:, None]
         dest = out_dir / f"{c['name']}.wav"
         write_wav(dest, y)
