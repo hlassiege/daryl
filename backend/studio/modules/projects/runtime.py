@@ -395,6 +395,16 @@ def render_path(project: dict, tid: str) -> Path:
     return project_dir(project["id"]) / service.DERUSH_DIR / name
 
 
+def render_jobs(project: dict) -> dict[str, jobs.Job]:
+    """Le dernier export .mp4 de chaque timeline : plusieurs peuvent tourner (ou attendre leur tour) en même temps.
+    `jobs.render` ne garde que le dernier lancé ; les projets d'avant `derush_renders` n'ont que lui."""
+    found = {tid: job for tid, jid in project.get("derush_renders", {}).items() if (job := jobs.get(jid))}
+    last = jobs.get(project["jobs"].get("render") or "")
+    if last:
+        found.setdefault(render_timeline(last, project), last)
+    return found
+
+
 def start_render(project: dict, tid: str | None = None) -> jobs.Job:
     tid = tid or project["derush"]["main"]
     if timeline(project, tid) is None:
@@ -403,8 +413,8 @@ def start_render(project: dict, tid: str | None = None) -> jobs.Job:
     if not found:
         raise ValueError("rien à exporter : tout est coupé")
     # un nouvel export de la même timeline remplace celui en cours ; celui d'une autre timeline va jusqu'au bout
-    current = jobs.get(project["jobs"].get("render") or "")
-    if current and not current.finished and render_timeline(current, project) == tid:
+    current = render_jobs(project).get(tid)
+    if current and not current.finished:
         jobs.cancel(current)
     first = next(r for r in project["rushes"] if r["id"] == found[0]["rush"])
     fmt = {"width": first.get("width") or 1920, "height": first.get("height") or 1080, "fps": first.get("fps") or 25}
@@ -412,16 +422,26 @@ def start_render(project: dict, tid: str | None = None) -> jobs.Job:
                       {"project": project["id"], "timeline": tid, "ranges": found, "format": fmt,
                        "dest": str(render_path(project, tid)), "signature": render_signature(found)}, {})
     project["jobs"]["render"] = job.id
+    project.setdefault("derush_renders", {})[tid] = job.id
     return job
 
 
-def render_current(project: dict, tid: str | None = None) -> bool:
-    """Le dernier .mp4 exporté correspond-il encore à sa timeline (ou à `tid`, si donnée) ?"""
-    job = jobs.get(project["jobs"].get("render") or "")
+def _up_to_date(project: dict, tid: str, job: jobs.Job | None) -> bool:
     if not (job and job.status == "done" and Path(job.payload["dest"]).is_file()):
         return False
-    rendered = render_timeline(job, project)
-    return (tid or rendered) == rendered and job.payload["signature"] == render_signature(ranges(project, rendered))
+    return job.payload["signature"] == render_signature(ranges(project, tid))
+
+
+def render_current(project: dict, tid: str) -> bool:
+    """Le .mp4 exporté de la timeline `tid` correspond-il encore à ses coupes ?"""
+    return _up_to_date(project, tid, render_jobs(project).get(tid))
+
+
+def renders_view(project: dict) -> list[dict]:
+    """Les exports .mp4 des timelines qui existent encore, dans l'ordre des timelines."""
+    found = render_jobs(project)
+    return [{"timeline": k["id"], **service.job_view(found[k["id"]].id), "current": _up_to_date(project, k["id"], found[k["id"]])}
+            for k in project["derush"]["timelines"] if k["id"] in found]
 
 
 # --- Vidéo source --------------------------------------------------------------------
@@ -528,7 +548,6 @@ def view(project: dict) -> dict:
         job = jobs.get(rush.get("transcript") or "")
         rush_jobs[rush["id"]] = ({"status": job.status, "progress": job.progress, "error": job.error}
                                  if job else {"status": "none", "progress": 0, "error": None})
-    render_job = jobs.get(project["jobs"].get("render") or "")
     return {
         **project,
         "runtime": {
@@ -541,8 +560,7 @@ def view(project: dict) -> dict:
             "script_words": len(derush.spoken_text(script_md).split()),
             "plans": script.counts(pid),
             "roast_score": roast.last_score(pid, project["jobs"].get("roast")),
-            "render_current": render_current(project) if project["rushes"] else False,
-            "render_timeline": render_timeline(render_job, project) if render_job else None,
+            "renders": renders_view(project) if project["rushes"] else [],
             "assets": assets.view(project),
             "thumbs": thumbs.view(),
             "shorts": shorts_view(project),

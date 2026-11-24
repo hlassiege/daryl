@@ -1017,10 +1017,10 @@ def export_mp4(pid: str, tl: str | None = None):
 
 
 @router.delete("/{pid}/derush/export.mp4")
-def cancel_mp4(pid: str):
+def cancel_mp4(pid: str, tl: str | None = None):
     _check(pid)
     project = service.load(pid)
-    job = jobs.get(project["jobs"].get("render") or "")
+    job = runtime.render_jobs(project).get(tl or project["derush"]["main"])
     source = project.get("source") or {}
     if job and source.get("pending") and source.get("render", job.id) == job.id:
         raise HTTPException(400, "ce rendu est la vidéo source des étapes suivantes")

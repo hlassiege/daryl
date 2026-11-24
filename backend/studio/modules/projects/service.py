@@ -260,7 +260,7 @@ def empty_assets() -> dict:
 
 def remove(pid: str) -> None:
     project = load(pid)
-    for job_id in [*project["jobs"].values(), *project["copies"]]:
+    for job_id in [*project["jobs"].values(), *project.get("derush_renders", {}).values(), *project["copies"]]:
         job = jobs.get(job_id)
         if job and not job.finished:
             jobs.cancel(job)

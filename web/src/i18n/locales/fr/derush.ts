@@ -24,7 +24,8 @@ export default {
   generate: "Générer le transcript",
   transcriptFailed: "La dernière transcription a échoué : {e}",
   rendering: "Rendu de {name} · {p} %",
-  renderFailed: "Rendu échoué",
+  renderQueued: "{name} · en attente",
+  renderFailed: "Rendu de {name} échoué",
   cutsChanged: " · coupes modifiées depuis",
   export: {
     button: "Exporter ▾",

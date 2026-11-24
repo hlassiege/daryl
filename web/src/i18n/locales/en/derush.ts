@@ -24,7 +24,8 @@ export default {
   generate: "Generate transcript",
   transcriptFailed: "The last transcription failed: {e}",
   rendering: "Rendering {name} · {p}%",
-  renderFailed: "Render failed",
+  renderQueued: "{name} · queued",
+  renderFailed: "Rendering {name} failed",
   cutsChanged: " · cuts changed since",
   export: {
     button: "Export ▾",

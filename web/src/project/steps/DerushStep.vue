@@ -12,7 +12,7 @@ import { api } from "../../lib/api";
 import { mmss } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import ConfirmX from "../../components/ConfirmX.vue";
-import { act, failed, running, store } from "../store";
+import { act, store } from "../store";
 import type { AutoCut, DerushClip, DerushSeg, TimelineClip } from "../types";
 import AutoDerush from "./derush/AutoDerush.vue";
 import { clipAt, clipLen, move, offsets, remove, removeRange, removeRushRanges, splitAt, timeOf, trim, type Selection } from "./derush/clips";
@@ -272,11 +272,10 @@ function closeMenu(e: PointerEvent) {
 onMounted(() => document.addEventListener("pointerdown", closeMenu));
 onUnmounted(() => document.removeEventListener("pointerdown", closeMenu));
 
-const render = computed(() => project.value.runtime.jobs.render ?? null);
-const renderPct = computed(() => Math.round((render.value?.progress ?? 0) * 100));
-/** La timeline du dernier export .mp4 : pas forcément celle qui est ouverte. */
-const renderTl = computed(() => project.value.runtime.render_timeline ?? derush.mainId.value);
-const renderName = computed(() => (renderTl.value === derush.mainId.value ? "derush" : derush.nameOf(renderTl.value)));
+/** Le dernier export .mp4 de chaque timeline : plusieurs peuvent tourner (ou attendre leur tour) à la fois. */
+const renders = computed(() => (project.value.runtime.renders ?? []).map((r) => ({
+  ...r, name: r.timeline === derush.mainId.value ? "derush" : derush.nameOf(r.timeline), pct: Math.round(r.progress * 100),
+})));
 /** Les exports portent sur la timeline ouverte. */
 const tlQuery = computed(() => `?tl=${encodeURIComponent(derush.current.value)}`);
 
@@ -290,8 +289,8 @@ async function exportMp4() {
   if (await act(`/derush/export.mp4${tlQuery.value}`)) toast(t("derush.export.mp4Started", { d: mmss(kept.value) }));
 }
 
-async function cancelMp4() {
-  if (await act("/derush/export.mp4", undefined, "DELETE")) toast(t("derush.export.mp4Cancelled"));
+async function cancelMp4(tid: string) {
+  if (await act(`/derush/export.mp4?tl=${encodeURIComponent(tid)}`, undefined, "DELETE")) toast(t("derush.export.mp4Cancelled"));
 }
 
 async function validate() {
@@ -385,16 +384,21 @@ async function validate() {
 
     <div class="footer">
       <span class="keys" :title="t('derush.shortcuts')">{{ t("derush.shortcuts") }}</span>
-      <span v-if="running('render')" class="render">
-        {{ t("derush.rendering", { name: renderName, p: renderPct }) }}
-        <span class="progress bar-sm"><div :style="{ width: `${renderPct}%` }" /></span>
-        <button class="btn sm" @click="cancelMp4">{{ t("common.cancel") }}</button>
-      </span>
-      <span v-else-if="failed('render')" class="render error" :title="failed('render') ?? ''">{{ t("derush.renderFailed") }}</span>
-      <span v-else-if="render?.status === 'done'" class="render">
-        <a :href="`${base}/derush/export.mp4?tl=${encodeURIComponent(renderTl)}`" download>{{ renderName }}.mp4</a>
-        <template v-if="!project.runtime.render_current">{{ t("derush.cutsChanged") }}</template>
-      </span>
+      <div class="renders">
+        <span v-for="r in renders" :key="r.timeline" class="render" :class="{ error: r.status === 'error' }"
+          :title="r.status === 'error' ? r.error ?? '' : ''">
+          <template v-if="!r.finished">
+            {{ r.status === "queued" ? t("derush.renderQueued", { name: r.name }) : t("derush.rendering", { name: r.name, p: r.pct }) }}
+            <span v-if="r.status !== 'queued'" class="progress bar-sm"><div :style="{ width: `${r.pct}%` }" /></span>
+            <button class="btn sm" @click="cancelMp4(r.timeline)">{{ t("common.cancel") }}</button>
+          </template>
+          <template v-else-if="r.status === 'error'">{{ t("derush.renderFailed", { name: r.name }) }}</template>
+          <template v-else-if="r.status === 'done'">
+            <a :href="`${base}/derush/export.mp4?tl=${encodeURIComponent(r.timeline)}`" download>{{ r.name }}.mp4</a>
+            <template v-if="!r.current">{{ t("derush.cutsChanged") }}</template>
+          </template>
+        </span>
+      </div>
       <div ref="menu" class="menu-wrap">
         <button class="btn md export" @click="exportOpen = !exportOpen">{{ t("derush.export.button") }}</button>
         <div v-if="exportOpen" class="menu">
@@ -467,6 +471,7 @@ async function validate() {
 
 .footer { display: flex; align-items: center; gap: 16px; padding-top: 2px; }
 .keys { flex: 1 1 0; min-width: 0; font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.renders { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 16px; min-width: 0; }
 .render { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .render.error { color: var(--red-ink); }
 .progress.bar-sm { width: 80px; }
