@@ -5,7 +5,8 @@ Deux passes :
 1. l'A-roll, morceau par morceau : une plage de la vidéo source ou d'un média inséré (ou deux, en fondu
    enchaîné autour d'une coupe), à son volume, recadrée par les zooms comme dans l'aperçu, encodée à part en qualité haute ;
    les morceaux sont recollés sans réencodage ;
-2. par-dessus, le B-roll puis les motions (.mov avec transparence), puis les textes écrits à la main
+2. par-dessus, le B-roll puis les motions (.mov avec transparence), la carte du face cam décalé (facecam.py) pendant
+   les motions qui la demandent, puis les textes écrits à la main
    (dessinés par ffmpeg, dans la police de l'aperçu) : encodés une fois, par morceaux d'une minute coupés
    entre deux plans ; sous la voix, les sons et la musique, mixés à part sur toute la durée ; le tout recollé
    sans réencodage de l'image.
@@ -14,6 +15,8 @@ Tout tourne à la cadence de la vidéo source et les bornes des morceaux tombent
 rien ne glisse d'un morceau à l'autre.
 
   rendu/<qualité>.mp4      le dernier rendu de chaque qualité
+  rendu/passage-<qualité>.mp4  le dernier passage (une plage de la timeline, pour vérifier un passage) : même rendu,
+                           sur la timeline coupée à la plage (excerpt), sans toucher au rendu complet
   rendu/.tmp-<job>/        les morceaux et le mix, effacés à la fin
 """
 import hashlib
@@ -32,7 +35,7 @@ from typing import Callable
 from ...core import jobs
 from ...core.system import tool
 from ...core.tasks import TaskContext
-from . import media, montage, service
+from . import facecam, media, montage, service, transitions
 
 RENDER_DIR = "rendu"
 KIND = "project_long_render"
@@ -57,8 +60,70 @@ PROGRESS_KEYS = {"frame", "fps", "bitrate", "total_size", "out_time_us", "out_ti
                  "dup_frames", "drop_frames", "speed", "progress"}
 
 
-def output_file(pid: str, quality: str) -> Path:
-    return service.project_dir(pid) / RENDER_DIR / f"{quality}.mp4"
+def output_file(pid: str, quality: str, excerpt: bool = False) -> Path:
+    return service.project_dir(pid) / RENDER_DIR / f"{'passage-' if excerpt else ''}{quality}.mp4"
+
+
+def excerpt_span(timeline: dict, a: float, b: float) -> tuple[float, float]:
+    """
+    La plage [a, b] élargie pour ne couper ni un motion, ni un zoom, ni un texte en plein milieu (ils se jouent depuis
+    leur début) ; les B-roll et les sons, eux, se coupent. Bornée à la durée de la timeline.
+    """
+    total = sum(c["out"] - c["in"] for c in timeline["aroll"])
+    a, b = max(0.0, min(a, b)), min(total, max(a, b))
+    whole = [(x["at"], x["at"] + x["dur"]) for k in ("motion", "zooms", "texts") for x in timeline[k]]
+    moved = True
+    while moved:
+        moved = False
+        for s, e in whole:
+            if s < a < e:
+                a, moved = s, True
+            if s < b < e:
+                b, moved = e, True
+    return round(a, 3), round(min(total, b), 3)
+
+
+def excerpt(timeline: dict, a: float, b: float) -> dict:
+    """La timeline réduite à la plage [a, b] (excerpt_span) : l'A-roll coupé, tout le reste recalé sur a."""
+    tl = json.loads(json.dumps(timeline))
+    aroll, cursor = [], 0.0
+    for c in tl["aroll"]:
+        d = c["out"] - c["in"]
+        lo, hi = max(cursor, a), min(cursor + d, b)
+        if hi - lo > 1e-6:
+            # une transition d'entrée sur le premier clip gardé n'a plus rien avant elle
+            aroll.append({**c, "in": c["in"] + lo - cursor, "out": c["in"] + hi - cursor,
+                          **({"transition": None} if not aroll else {})})
+        cursor += d
+    tl["aroll"] = aroll
+
+    def keep(items: list[dict], length: Callable[[dict], float]) -> list[dict]:
+        out = []
+        for x in items:
+            at, d = x["at"], length(x)
+            if at + d <= a or at >= b:
+                continue
+            x = dict(x)
+            if at < a:
+                x["in"] += a - at
+                at = a
+            if at + length(x) > b:
+                x["out"] = x["in"] + b - at
+            x["at"] = round(at - a, 6)
+            out.append(x)
+        return out
+
+    span = lambda x: x["out"] - x["in"]
+    tl["broll"], tl["audio"] = keep(tl["broll"], span), keep(tl["audio"], span)
+    for k in ("motion", "zooms", "texts"):
+        tl[k] = [{**x, "at": round(x["at"] - a, 6)} for x in tl[k] if a <= x["at"] and x["at"] + x["dur"] <= b]
+    tl["markers"] = [{**m, "t": round(m["t"] - a, 6)} for m in tl.get("markers", []) if a <= m["t"] < b]
+    return tl
+
+
+def _timeline(pid: str, span: tuple[float, float] | None) -> dict:
+    timeline = montage.load(pid)
+    return excerpt(timeline, *span) if span else timeline
 
 
 def _motion_files(pid: str, timeline: dict) -> tuple[dict[str, Path], list[str]]:
@@ -74,35 +139,40 @@ def _motion_files(pid: str, timeline: dict) -> tuple[dict[str, Path], list[str]]
     return found, missing
 
 
-def signature(pid: str, quality: str) -> str:
+def signature(pid: str, quality: str, span: tuple[float, float] | None = None) -> str:
     """Ce qui fait l'image et le son : un rendu fait sur la même signature est à jour."""
-    timeline = montage.load(pid)
+    timeline = _timeline(pid, span)
     motions, _ = _motion_files(pid, timeline)
     body = {k: timeline[k] for k in ("aroll", "zooms", "broll", "motion", "audio", "texts")}
     return hashlib.sha1(json.dumps([body, sorted(p.name for p in motions.values()), quality],
                                    sort_keys=True).encode()).hexdigest()[:12]
 
 
-def plan(pid: str, quality: str) -> dict:
-    """Le payload du job : tout ce que le worker doit savoir, chemins résolus."""
-    if quality not in QUALITIES:
+def plan(pid: str, quality: str, span: tuple[float, float] | None = None, size: tuple[int, int] | None = None,
+         missing_ok: bool = False) -> dict:
+    """
+    Le payload du job : tout ce que le worker doit savoir, chemins résolus. `span` : un passage, la plage de la
+    timeline à rendre (excerpt_span), dans rendu/passage-<qualité>.mp4. `size` : une autre taille d'image que celles des
+    qualités (le proxy du montage, proxy.py) ; `missing_ok` : les motions pas encore rendus sont laissés de côté.
+    """
+    if size is None and quality not in QUALITIES:
         raise ValueError(f"qualité inconnue : {quality}")
     project = service.load(pid)
     source = montage._source(project)
     if not source:
         raise ValueError("pas de vidéo source")
-    timeline = montage.load(pid)
+    timeline = _timeline(pid, span)
     if not timeline["aroll"]:
-        raise ValueError("la timeline est vide")
+        raise ValueError("la timeline est vide" if not span else "rien à rendre sur cette plage")
     motions, missing = _motion_files(pid, timeline)
-    if missing:
+    if missing and not missing_ok:
         raise ValueError(f"motion pas encore rendu : {', '.join(missing[:3])}{'…' if len(missing) > 3 else ''}"
                          " (le rendu se fait tout seul à l'étape Montage)")
     if any(x["text"].strip() for x in timeline["texts"]) and not TEXT_FONT.is_file():
         raise ValueError(f"police des textes introuvable : {TEXT_FONT}")
     info = media.probe(Path(source["path"]))
     base = service.project_dir(pid)
-    width, height = QUALITIES[quality]
+    width, height = size or QUALITIES[quality]
     source_length = info.get("duration") or source.get("duration") or 0.0
 
     def clip_media(c: dict) -> dict:
@@ -119,33 +189,71 @@ def plan(pid: str, quality: str) -> dict:
     overlays = [{"path": str(base / b["src"]), "at": b["at"], "in": b["in"], "out": b["out"], "alpha": False,
                  "lane": "broll", "length": media.probe(base / b["src"]).get("duration") or 0.0, **ends(b)}
                 for b in timeline["broll"]]
-    # un motion n'a rien avant ni après sa composition : ses bords sont prolongés par son image
-    overlays += [{"path": str(motions[m["id"]]), "at": m["at"], "in": 0.0, "out": m["dur"], "alpha": True,
-                  "lane": "motion", "length": 0.0, **ends(m)}
+    # un motion n'a rien avant ni après sa composition : ses bords sont prolongés par son image. Un motion en pause
+    # (plan de l'A-roll) n'a pas de face cam à décaler
+    paused = {c.get("pause") for c in timeline["aroll"]}
+    overlays += [{"path": str(motions[m["id"]]) if m["id"] in motions else None, "at": m["at"], "in": 0.0,
+                  "out": m["dur"], "alpha": True, "lane": "motion", "length": 0.0, **ends(m),
+                  "facecam": None if m["id"] in paused else montage.motion_facecam(pid, m)}
                  for m in timeline["motion"]]
+    # la carte ne fait son trajet que contre le visage en plein cadre (facecam.joins)
+    for o, j in zip(overlays, montage.facecam_joins(pid, timeline)):
+        if o.get("facecam"):
+            o["facecam"] = {**o["facecam"], **j}
+    # (missing_ok) un motion pas encore rendu : rien à poser
+    overlays = [o for o in overlays if o["path"]]
+    fps_num, fps_den = info.get("fps_num") or 25, info.get("fps_den") or 1
     sounds = [{"path": str(base / s["src"]), "at": s["at"], "in": s["in"], "out": s["out"], "gain_db": s["gain_db"]}
               for s in timeline["audio"]]
     return {"project": pid, "quality": quality, "width": width, "height": height,
-            "fps_num": info.get("fps_num") or 25, "fps_den": info.get("fps_den") or 1,
+            "fps_num": fps_num, "fps_den": fps_den,
+            "facecam_mask": str(montage.root(pid) / montage.CACHE_DIR / f"facecam-{width}x{height}-{fps_num}-{fps_den}.mkv"),
             "source": {"path": source["path"], "duration": source_length, "audio": info.get("audio", True),
                        "colorspace": info.get("colorspace")},
             "aroll": aroll, "zooms": timeline["zooms"], "overlays": overlays, "sounds": sounds,
             "texts": [x for x in timeline["texts"] if x["text"].strip()], "font": str(TEXT_FONT),
-            "dest": str(output_file(pid, quality)), "signature": signature(pid, quality)}
+            "dest": str(output_file(pid, quality, bool(span))), "signature": signature(pid, quality, span),
+            "span": list(span) if span else None}
 
 
-def last_job(project: dict) -> jobs.Job | None:
-    return jobs.get(project["jobs"].get("long_render") or "")
+# le job du dernier rendu complet, et celui du dernier passage : chacun le sien, un passage ne remplace pas le rendu
+SLOTS = {False: "long_render", True: "excerpt_render"}
 
 
-def start(project: dict, quality: str) -> jobs.Job:
-    payload = plan(project["id"], quality)
-    current = last_job(project)
+def last_job(project: dict, excerpt: bool = False) -> jobs.Job | None:
+    return jobs.get(project["jobs"].get(SLOTS[excerpt]) or "")
+
+
+def start(project: dict, quality: str, span: tuple[float, float] | None = None) -> jobs.Job:
+    """Lance le rendu complet, ou celui d'un passage (`span` : la plage demandée, élargie par excerpt_span)."""
+    if span:
+        span = excerpt_span(montage.load(project["id"]), *span)
+        if span[1] - span[0] < 0.5:
+            raise ValueError("plage trop courte")
+    payload = plan(project["id"], quality, span)
+    current = last_job(project, bool(span))
     if current and not current.finished:
         jobs.cancel(current)
     job = jobs.create(service.MODULE, KIND, payload, {})
-    project["jobs"]["long_render"] = job.id
+    project["jobs"][SLOTS[bool(span)]] = job.id
     return job
+
+
+def view_excerpt(project: dict) -> dict | None:
+    """Le dernier passage rendu (toutes qualités) : sa plage, son état, son fichier ; None s'il n'y en a pas."""
+    pid, job = project["id"], last_job(project, True)
+    if not job or not job.payload.get("span"):
+        return None
+    span, quality = tuple(job.payload["span"]), job.payload["quality"]
+    dest = Path(job.payload["dest"])
+    out = {"quality": quality, "span": list(span), "duration": span[1] - span[0], "size": QUALITIES.get(quality),
+           "status": job.status, "progress": job.progress, "stage": job.state.get("stage"), "error": job.error,
+           "url": None, "current": False}
+    if job.status == "done" and dest.is_file():
+        out["url"] = f"/api/projects/{pid}/rendu/passage.mp4?quality={quality}&v={int(dest.stat().st_mtime)}"
+        out["rel"] = dest.relative_to(service.project_dir(pid)).as_posix()
+        out["current"] = job.payload["signature"] == signature(pid, quality, span)
+    return out
 
 
 def view(project: dict, quality: str) -> dict:
@@ -216,9 +324,9 @@ def start_short(item: dict) -> None:
 
 
 def stop(project: dict, items: list[dict], target: str) -> None:
-    """Arrête le rendu de la vidéo longue (`target` = "long") ou d'un short."""
-    if target == "long":
-        job = last_job(project)
+    """Arrête le rendu de la vidéo longue (`target` = "long"), du passage ("excerpt") ou d'un short."""
+    if target in ("long", "excerpt"):
+        job = last_job(project, target == "excerpt")
     else:
         item = next((i for i in items if i["id"] == target), None)
         job = jobs.get(((item or {}).get("render") or {}).get("id") or "")
@@ -227,6 +335,25 @@ def stop(project: dict, items: list[dict], target: str) -> None:
 
 
 # --- Les morceaux de l'A-roll -----------------------------------------------------------
+
+# tolérance des arrondis, en images : bien au-dessus des miettes de calcul (un temps recalé sur le début d'un morceau
+# du proxy, une somme de durées, un temps arrondi à la microseconde), bien en dessous d'une vraie différence
+FRAME_EPS = 1e-3
+
+
+def to_frame(t: float, fps: Fraction) -> int:
+    """
+    L'image la plus proche de l'instant `t` ; à mi-chemin, la suivante. round() arrondit au pair, et une miette de
+    calcul faisait basculer une égalité d'un côté ou de l'autre : un plan qui finit à 82,55 s (image 2476,5 à 30 i/s)
+    perdait ou gardait sa dernière image selon d'où l'on comptait (le rendu complet ou un morceau du proxy).
+    """
+    return math.floor(t * fps + 0.5 + FRAME_EPS)
+
+
+def from_frame(t: float, fps: Fraction) -> int:
+    """La première image à l'instant `t` ou après (une image tout juste avant, à une miette de calcul près, compte)."""
+    return math.ceil(t * fps - FRAME_EPS)
+
 
 def segments(aroll: list[dict], zooms: list[dict], fps: Fraction, source_duration: float) -> list[dict]:
     """
@@ -240,7 +367,7 @@ def segments(aroll: list[dict], zooms: list[dict], fps: Fraction, source_duratio
     la source) tient sa première ou sa dernière image ; le son coupe alors net à la coupe (L-cut).
     """
     def frame(t: float) -> int:
-        return round(t * fps)
+        return to_frame(t, fps)
 
     starts, cursor = [], 0.0
     for c in aroll:
@@ -314,7 +441,9 @@ def zoom_filter(zooms: list[dict], start: int, end: int, fps: Fraction) -> str:
             continue
         rise, fall = montage.zoom_ramps(z)
         terms = [*([f"({t}-{_num(a)})/{_num(rise)}"] if rise else []), *([f"({_num(b)}-{t})/{_num(fall)}"] if fall else [])]
-        inside = f"gte({t},{_num(a)})*lt({t},{_num(b)})"
+        # les images où le zoom est là (de la première à son début ou après, jusqu'à sa fin) : comptées en images,
+        # pas en secondes (un zoom posé pile sur une image commençait une image plus tard à une miette près)
+        inside = f"gte(in-1+{start},{from_frame(a, fps)})*lt(in-1+{start},{from_frame(b, fps)})"
         if not terms:
             k = inside
         else:
@@ -333,6 +462,15 @@ def zoom_filter(zooms: list[dict], start: int, end: int, fps: Fraction) -> str:
     top, bottom = f"{cy}-{ch}/2", f"{cy}+{ch}/2"
     corners = {"x0": left, "y0": top, "x1": right, "y1": top, "x2": left, "y2": bottom, "x3": right, "y3": bottom}
     return "perspective=" + ":".join(f"{k}='{v}'" for k, v in corners.items()) + ":interpolation=cubic:eval=frame"
+
+
+def exact_time(p: dict) -> list[str]:
+    """
+    Les morceaux intermédiaires (.mov) horodatés en images entières. En .mkv (à la milliseconde), le recollage calait
+    chaque morceau sur une durée arrondie : deux images se chevauchaient et disparaissaient à chaque raccord des
+    morceaux de la passe finale, et tout ce qui suivait prenait deux images d'avance sur le son.
+    """
+    return ["-video_track_timescale", str(p["fps_num"])]
 
 
 def _samples(frames: int, fps: Fraction) -> int:
@@ -358,7 +496,8 @@ def segment_args(p: dict, seg: dict, dest: Path) -> list[str]:
     lead = max(0.0, -seg["fade"]) if seg["fade"] is not None else 0.0
     if seg["fade"] is not None:
         args += ["-ss", f"{max(0.0, seg['fade']):.6f}", "-t", read, "-i", clip_b["path"]]
-    if seg.get("held"):
+    tvoff = seg.get("fx") == "tvoff"
+    if seg.get("held") or tvoff:
         # son coupé à la coupe : le son du clip entrant lu depuis son point d'entrée
         args += ["-ss", f"{clip_b['in']:.6f}", "-t", read, "-i", clip_b["path"]]
 
@@ -382,18 +521,45 @@ def segment_args(p: dict, seg: dict, dest: Path) -> list[str]:
     fit = (f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,"
            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p")
     zoom = (zoom_filter(p["zooms"], seg["start"], seg["end"], fps) + ",") if seg["zoom"] else ""
-    sound = f"aresample={AUDIO_RATE},aformat=sample_fmts=s16:channel_layouts=stereo,apad,atrim=end_sample={samples}"
+    # les échantillons renumérotés bout à bout (asetpts) : sinon le .mov tire la durée de chaque paquet de l'écart
+    # entre leurs instants, et des instants qui se chevauchent y faisaient disparaître du son
+    sound = (f"aresample={AUDIO_RATE},aformat=sample_fmts=s16:channel_layouts=stereo,apad,atrim=end_sample={samples},"
+             f"asetpts=N/SR/TB")
 
     def voice(n: int, clip: dict, label: str, count: int = samples, after: str = "") -> str:
         """Le son d'une entrée, à son volume, sur `count` échantillons ; du silence si le fichier n'en a pas."""
         if not clip.get("audio", True):
             return f"anullsrc=r={AUDIO_RATE}:cl=stereo,atrim=end_sample={count}{after}[{label}]"
         gain = f"volume={clip['gain_db']}dB," if clip.get("gain_db") else ""
-        return (f"[{n}:a]{gain}aresample={AUDIO_RATE},aformat=sample_fmts=s16:channel_layouts=stereo,apad,"
-                f"atrim=end_sample={count}{after}[{label}]")
+        # le son calé sur ses instants (async) : un fichier recollé sans réencodage a des paquets AAC dont la durée
+        # annoncée est plus courte que les 1024 échantillons décodés ; ce qui déborde est retiré (ajouté en silence
+        # pour un trou), sinon tout ce qui suit glissait en retard sur l'image. Puis bout à bout (asetpts), avant
+        # les fondus qui se placent sur ces instants.
+        return (f"[{n}:a]{gain}aresample={AUDIO_RATE}:async=1:min_hard_comp=0,"
+                f"aformat=sample_fmts=s16:channel_layouts=stereo,apad,atrim=end_sample={count},asetpts=N/SR/TB"
+                f"{after}[{label}]")
 
     if seg["fade"] is None:
         graph = [f"[0:v]{prep(clip_a)},{zoom}{fit}[v]", voice(0, clip_a, "a")]
+    elif tvoff:
+        # la télé qui s'éteint (transitions.tvoff_filter) : le plan qui part s'éteint avant la coupe, celui qui
+        # arrive commence net à la coupe ; chaque côté avec son morceau de zoom
+        cut = seg["cut"]
+        zoom_a = (zoom_filter(p["zooms"], seg["start"], seg["start"] + cut, fps) + ",") if seg["zoom"] else ""
+        zoom_b = (zoom_filter(p["zooms"], seg["start"] + cut, seg["end"], fps) + ",") if seg["zoom"] else ""
+        graph = [f"[0:v]{prep(clip_a)},trim=end_frame={cut},{zoom_a}{fit},"
+                 f"{transitions.tvoff_filter(0, float(length))}[va]",
+                 f"[1:v]{prep(clip_b, lead)},trim=start_frame={cut},setpts=PTS-STARTPTS,{zoom_b}{fit}[vb]",
+                 "[va][vb]concat=n=2:v=1:a=0[v]"]
+        # le son du plan qui part s'arrête quand l'image tombe en ligne (60 ms de fondu), silence jusqu'à la
+        # coupe, puis le son du plan qui arrive depuis son point d'entrée
+        before = _samples(seg["start"] + cut, fps) - _samples(seg["start"], fps)
+        off = min(before, round(transitions.TVOFF_LINE * samples))
+        out = min(AUDIO_RATE * 6 // 100, off)
+        edge = min(AUDIO_RATE // 100, samples - before)
+        graph += [voice(0, clip_a, "aa", before, f",afade=t=out:start_sample={off - out}:nb_samples={max(out, 1)}"),
+                  voice(2, clip_b, "ab", samples - before, f",afade=t=in:nb_samples={max(edge, 1)}"),
+                  "[aa][ab]concat=n=2:v=0:a=1[a]"]
     else:
         graph = [f"[0:v]{prep(clip_a)}[va]", f"[1:v]{prep(clip_b, lead)}[vb]",
                  f"[va][vb]xfade=transition={seg['fx']}:duration={float(length):.6f}:offset=0,{zoom}{fit}[v]"]
@@ -405,13 +571,19 @@ def segment_args(p: dict, seg: dict, dest: Path) -> list[str]:
                       voice(2, clip_b, "ab", samples - before, f",afade=t=in:nb_samples={edge}"),
                       "[aa][ab]concat=n=2:v=0:a=1[a]"]
         else:
-            graph += [voice(0, clip_a, "aa"), voice(1, clip_b, "ab"),
-                      f"[aa][ab]acrossfade=ns={samples}:c1=tri:c2=tri,{sound}[a]"]
+            # le fondu enchaîné sur tout le morceau, fait à la main (fondus linéaires additionnés) : acrossfade, dont
+            # les deux entrées ont juste `ns` échantillons, attend parfois la seconde au-delà de sa fin et ne sort
+            # rien (un morceau muet, comblé de silence par apad)
+            graph += [voice(0, clip_a, "aa", after=f",afade=t=out:nb_samples={samples}:curve=tri"),
+                      voice(1, clip_b, "ab", after=f",afade=t=in:nb_samples={samples}:curve=tri"),
+                      f"[aa][ab]amix=inputs=2:normalize=0,{sound}[a]"]
     script = dest.with_suffix(".txt")
     script.write_text(";\n".join(graph), encoding="utf-8")
-    return args + ["-filter_complex_script", str(script), "-map", "[v]", "-map", "[a]", "-frames:v", str(n),
-                   "-c:v", "libx264", "-preset", "veryfast", "-crf", "12", "-pix_fmt", "yuv420p",
-                   "-c:a", "pcm_s16le", str(dest)]
+    codec = p.get("aroll_codec") or ["-c:v", "libx264", "-preset", "veryfast", "-crf", "12", "-pix_fmt", "yuv420p"]
+    # pas de -frames:v : l'image est déjà coupée au compte (trim), et ffmpeg, arrêté à la dernière image, perdait
+    # jusqu'à une image de son en fin de morceau (un trou à la coupe)
+    return args + ["-filter_complex_script", str(script), "-map", "[v]", "-map", "[a]",
+                   *codec, *exact_time(p), "-c:a", "pcm_s16le", str(dest)]
 
 
 def overlay_groups(overlays: list[dict], fps: Fraction) -> list[list[dict]]:
@@ -424,7 +596,7 @@ def overlay_groups(overlays: list[dict], fps: Fraction) -> list[list[dict]]:
     entières et à ce que les plans permettent. Le B-roll d'abord, les motions au-dessus.
     """
     def frames(t: float) -> float:
-        return round(t * fps) / fps
+        return to_frame(t, fps) / fps
 
     groups: list[list[dict]] = []
     for lane in ("broll", "motion"):
@@ -499,18 +671,36 @@ def chunk_args(p: dict, aroll: Path, span: tuple[int, int], dest: Path, script: 
     w, h = p["width"], p["height"]
     first, last = span
     t0, frames = float(first / fps), last - first
-    # lu un peu avant, puis coupé à la demi-image près : l'A-roll est horodaté à la milliseconde
+    # lu un peu avant, puis coupé un quart d'image avant la première image gardée et avant la première exclue. Pas à
+    # la demi-image : trim ramène ses bornes (en µs) sur la base de temps de l'A-roll (une image, exact_time), et une
+    # borne à mi-chemin y tombe sur l'image d'avant ou d'après selon le dernier chiffre écrit (une image perdue à la
+    # fin d'un morceau sur trois, une image de trop au début des morceaux qui ne commencent pas à 0)
     seek = max(0.0, t0 - 1)
-    lo, hi = float((first - Fraction(1, 2)) / fps) - seek, float((last - Fraction(1, 2)) / fps) - seek
+    lo, hi = float((first - Fraction(1, 4)) / fps) - seek, float((last - Fraction(1, 4)) / fps) - seek
     args = [tool("ffmpeg"), "-y", "-v", "error", "-nostats", "-progress", "pipe:1",
             "-ss", f"{seek:.6f}", "-t", f"{hi + 1:.6f}", "-reinit_filter", "0", "-i", str(aroll)]
     # puis recalé sur la cadence exacte : des horodatages arrondis font perdre une image à l'encodage
-    graph = [f"[0:v]trim=start={max(lo, 0):.6f}:end={hi:.6f},setpts=N*{p['fps_den']}/{p['fps_num']}/TB[base]"]
+    # sur une base de temps d'une image : en millisecondes (mkv), les horodatages tombent un poil avant l'image et un
+    # plan posé pile dessus n'apparaît qu'à l'image suivante (frame fantôme entre deux motions)
+    graph = [f"[0:v]trim=start={max(lo, 0):.6f}:end={hi:.6f},settb=expr={p['fps_den']}/{p['fps_num']},"
+             f"setpts=N[base]"]
     video = "[base]"
     index = 1
     # xfade veut deux entrées de même format, même cadence, même base de temps
     norm = f"settb=expr={p['fps_den']}/{p['fps_num']},fps={rate}"
     clear = 0
+    # les motions qui décalent le face cam : leur carte se pose au-dessus de tous les plans
+    cards: list[dict] = []
+
+    def at_frame(t: float) -> str:
+        # posé sur une image entière, la même que la carte du face cam (card_layer) : setpts tronque, un plan posé
+        # à une demi-image commençait une image avant sa carte et finissait une image avant elle (frame fantôme)
+        return f"round({to_frame(t, fps)}*{p['fps_den']}/{p['fps_num']}/TB)"
+
+    def span_frames(at: float, length: float) -> int:
+        # ses images exactes, de son début à sa fin arrondis (card_layer pareil) : un motion de 21,87 s rendu en 657
+        # images en jouait une de trop après le départ de sa carte (frame fantôme du motion)
+        return max(1, to_frame(at + length, fps) - to_frame(at, fps))
 
     def transparent(d: float) -> str:
         nonlocal clear
@@ -520,11 +710,12 @@ def chunk_args(p: dict, aroll: Path, span: tuple[int, int], dest: Path, script: 
         return f"[c{clear}]"
 
     for g, group in enumerate(overlay_groups(p["overlays"], fps)):
-        if not first <= round(_group_span(group)[0] * fps) < last:
+        if not first <= to_frame(_group_span(group)[0], fps) < last:
             continue
         group = [{**o, "at": o["at"] - t0} for o in group if media.probe(Path(o["path"])).get("width")]
         if not group:
             continue
+        cards += [o for o in group if o.get("facecam")]
         plain = len(group) == 1 and not group[0]["enter"] and not group[0]["exit"]
         stream, length, start = "", 0.0, group[0]["at"] - group[0]["pre"]
         for o in group:
@@ -532,26 +723,34 @@ def chunk_args(p: dict, aroll: Path, span: tuple[int, int], dest: Path, script: 
             before = min(o["pre"], o["in"]) if o["lane"] == "broll" else 0.0
             after = max(0.0, min(o["post"], o["length"] - o["out"])) if o["length"] else 0.0
             total = o["pre"] + o["len"] + o["post"]
-            args += ["-threads", "2", "-ss", f"{o['in'] - before:.6f}", "-t", f"{before + o['len'] + after:.6f}",
+            # peu de threads par entrée : un morceau du rendu complet en ouvre des dizaines
+            args += ["-threads", str(p.get("decode_threads", 2)), "-ss", f"{o['in'] - before:.6f}", "-t", f"{before + o['len'] + after:.6f}",
                      "-i", o["path"]]
             fit = (f"scale={w}:{h}" if o["alpha"] else
                    f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}")
             if plain:
                 fmt = "yuva420p" if o["alpha"] else "yuv420p"
-                graph.append(f"[{index}:v]fps={rate},{fit},format={fmt},setsar=1,"
-                             f"setpts=PTS-STARTPTS+{o['at']:.6f}/TB[o{g}]")
+                graph.append(f"[{index}:v]fps={rate},{fit},format={fmt},setsar=1,tpad=stop_mode=clone:stop=2,"
+                             f"trim=end_frame={span_frames(o['at'], o['len'])},"
+                             f"setpts=PTS-STARTPTS+{at_frame(o['at'])}[o{g}]")
             else:
+                count = span_frames(o['at'] - o['pre'], total)
                 graph.append(f"[{index}:v]fps={rate},{fit},format=yuva420p,setsar=1,"
                              f"tpad=start_duration={o['pre'] - before:.6f}:start_mode=clone:"
                              f"stop_duration={o['post'] - after + 1:.6f}:stop_mode=clone,"
-                             f"trim=duration={total:.6f},setpts=PTS-STARTPTS,{norm}[i{index}]")
+                             f"trim=end_frame={count},setpts=PTS-STARTPTS,{norm}[i{index}]")
+                # les longueurs en images, celles que trim garde : une longueur en secondes (une demi-image de trop ou
+                # de moins) décalait la sortie du groupe d'une image
                 if not stream:
-                    stream, length = f"[i{index}]", total
+                    stream, length = f"[i{index}]", float(Fraction(count) / fps)
                 else:
-                    offset = o["at"] - o["pre"] - start
+                    # en images entières : à une miette près, xfade tomberait une image plus tôt ou plus tard. L'écart
+                    # entre les deux images de début, pas l'image de l'écart : deux débuts à 80,76 et 209,26 images
+                    # (81 et 209) donnaient 128,5 → 129, et le motion d'après restait une image de trop (frame fantôme)
+                    offset = float(Fraction(to_frame(o["at"] - o["pre"], fps) - to_frame(start, fps)) / fps)
                     graph.append(f"{stream}[i{index}]xfade=transition={o['join']['fx']}:"
                                  f"duration={o['join']['dur']:.6f}:offset={offset:.6f}[x{index}]")
-                    stream, length = f"[x{index}]", offset + total
+                    stream, length = f"[x{index}]", offset + float(Fraction(count) / fps)
             index += 1
         if not plain:
             head, tail = group[0], group[-1]
@@ -565,11 +764,21 @@ def chunk_args(p: dict, aroll: Path, span: tuple[int, int], dest: Path, script: 
                 graph.append(f"{stream}{transparent(d)}xfade=transition={tail['exit']['fx']}:"
                              f"duration={d:.6f}:offset={length - d:.6f}[q{g}]")
                 stream = f"[q{g}]"
-            graph.append(f"{stream}setpts=PTS-STARTPTS+{start:.6f}/TB[o{g}]")
+            graph.append(f"{stream}setpts=PTS-STARTPTS+{at_frame(start)}[o{g}]")
         graph.append(f"{video}[o{g}]overlay=eof_action=pass:format=auto[v{g}]")
         video = f"[v{g}]"
+    if cards:
+        # une copie de l'A-roll par carte
+        graph[0] = graph[0].replace("[base]", "[base0]")
+        graph.insert(1, f"[base0]split={len(cards) + 1}[base]" + "".join(f"[fs{k}]" for k in range(len(cards))))
+    for k, o in enumerate(cards):
+        args += ["-i", p["facecam_mask"]]
+        graph += card_layer(o, k, index, fps, w, h)
+        index += 1
+        graph.append(f"{video}[fc{k}]overlay=eof_action=pass:format=auto[vc{k}]")
+        video = f"[vc{k}]"
     for n, x in enumerate(p.get("texts") or []):
-        if not first <= round(x["at"] * fps) < last:
+        if not first <= to_frame(x["at"], fps) < last:
             continue
         graph.append(text_layer({**x, "at": x["at"] - t0}, n, w, h, rate, p["font"], script.parent))
         # le texte est dessiné au centre d'un calque transparent de la taille de l'image, qu'on décale à sa place
@@ -578,8 +787,45 @@ def chunk_args(p: dict, aroll: Path, span: tuple[int, int], dest: Path, script: 
         video = f"[w{n}]"
     graph.append(f"{video}format=yuv420p[vout]")
     script.write_text(";\n".join(graph), encoding="utf-8")
+    codec = p.get("final_codec") or ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p"]
     return args + ["-filter_complex_script", str(script), "-map", "[vout]", "-frames:v", str(frames), "-r", rate,
-                   "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", str(dest)]
+                   *codec, *exact_time(p), str(dest)]
+
+
+def card_layer(o: dict, k: int, mask_input: int, fps: Fraction, w: int, h: int) -> list[str]:
+    """
+    La carte du face cam décalé pendant le motion `o` (temps du morceau) : la copie [fs<k>] de l'A-roll mise à sa
+    place (facecam.perspective), découpée par le masque (entrée `mask_input`, facecam.mask_args : l'entrée, la carte
+    posée qui tient, l'entrée à l'envers), posée à l'instant du motion : [fc<k>].
+    """
+    pts = f"setpts=N*{fps.denominator}/{fps.numerator}/TB"
+    start = to_frame(o["at"], fps)
+    frames = max(1, to_frame(o["at"] + o["len"], fps) - start)
+    n = facecam.mask_frames(fps)
+    enter, exit_ = o["facecam"].get("enter", True), o["facecam"].get("exit", True)
+    half = math.ceil(frames / 2) if enter and exit_ else frames if enter else 0
+    head, tail = min(n, half), min(n, frames - half) if exit_ else 0
+    out = [f"[fs{k}]trim=start_frame={start}:end_frame={start + frames},{pts},"
+           f"{facecam.perspective(frames, fps, o['facecam']['x'], w, h, enter, exit_)},format=yuva420p[fv{k}]"]
+    # l'entrée (ou, sans entrée, la carte posée : la dernière image du masque), tenue jusqu'à la sortie
+    hold = max(0, frames - head - tail - (0 if head else 1))
+    first = (f"trim=end_frame={head}" if head else f"trim=start_frame={n - 1}:end_frame={n},setpts=PTS-STARTPTS")
+    if tail:
+        out += [f"[{mask_input}:v]split=2[mi{k}][mo{k}]",
+                f"[mi{k}]{first},tpad=stop_mode=clone:stop={hold}[ma{k}]",
+                f"[mo{k}]trim=end_frame={tail},reverse[mb{k}]",
+                f"[ma{k}][mb{k}]concat=n=2:v=1:a=0,{pts}[mk{k}]"]
+    else:
+        out.append(f"[{mask_input}:v]{first},tpad=stop_mode=clone:stop={hold},{pts}[mk{k}]")
+    out.append(f"[fv{k}][mk{k}]alphamerge,setpts=PTS-STARTPTS+round({start}*{fps.denominator}/{fps.numerator}/TB)[fc{k}]")
+    return out
+
+
+def sound_samples(s: dict) -> tuple[int, int, int]:
+    """Un son en échantillons (à AUDIO_RATE) : (sa place sur la timeline, son début dans le fichier, sa longueur)."""
+    if s.get("samples"):
+        return tuple(s["samples"])
+    return round(s["at"] * AUDIO_RATE), round(s["in"] * AUDIO_RATE), round((s["out"] - s["in"]) * AUDIO_RATE)
 
 
 def mix_args(p: dict, aroll: Path, dest: Path, script: Path) -> list[str]:
@@ -595,15 +841,20 @@ def mix_args(p: dict, aroll: Path, dest: Path, script: Path) -> list[str]:
         if not media.probe(Path(path)).get("audio"):
             continue
         args += ["-i", path]
-        sources = [f"[{index}:a]"]
+        # rééchantillonné en entier puis coupé et placé à l'échantillon près : un morceau du proxy (proxy.py) qui
+        # reprend un son en cours tombe sur les mêmes échantillons que le rendu complet
+        whole = f"[{index}:a]aresample={AUDIO_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo"
+        sources = [f"[a{index}]"]
         if len(group) > 1:
             sources = [f"[a{index}k{k}]" for k in range(len(group))]
-            graph.append(f"[{index}:a]asplit={len(group)}{''.join(sources)}")
+            graph.append(f"{whole},asplit={len(group)}{''.join(sources)}")
+        else:
+            graph.append(f"{whole}{sources[0]}")
         for source, s in zip(sources, group):
             label = f"[s{len(sounds)}]"
-            graph.append(f"{source}atrim=start={s['in']:.6f}:duration={s['out'] - s['in']:.6f},asetpts=PTS-STARTPTS,"
-                         f"aresample={AUDIO_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,"
-                         f"volume={s['gain_db']}dB,adelay=delays={round(s['at'] * 1000)}:all=1{label}")
+            delay, start, length = sound_samples(s)
+            graph.append(f"{source}atrim=start_sample={start}:end_sample={start + length},asetpts=PTS-STARTPTS,"
+                         f"volume={s['gain_db']}dB,adelay=delays={delay}S:all=1{label}")
             sounds.append(label)
         index += 1
     if len(sounds) > 1:
@@ -637,6 +888,8 @@ def text_layer(x: dict, n: int, w: int, h: int, rate: str, font: str, folder: Pa
     (rien à échapper, et `expansion=none` : un « % » reste un « % »).
     """
     file = folder / f"text-{n}.txt"
+    # posé sur une image entière (setpts tronque : à une miette près, une image plus tôt)
+    fps = Fraction(rate)
     # en octets : write_text écrirait des fins de ligne Windows, dont drawtext ferait une ligne vide de plus
     file.write_bytes(x["text"].encode("utf-8"))
     size = max(8, round(x["size"] * h))
@@ -647,7 +900,7 @@ def text_layer(x: dict, n: int, w: int, h: int, rate: str, font: str, folder: Pa
             f"bordercolor=0x000000:text_align=C:x=(w-text_w)/2:y=(h-text_h)/2,"
             f"rotate={x['angle']}*PI/180:c=none,"
             f"fade=t=in:st=0:d={fade:.6f}:alpha=1,fade=t=out:st={x['dur'] - fade:.6f}:d={fade:.6f}:alpha=1,"
-            f"setpts=PTS-STARTPTS+{x['at']:.6f}/TB[t{n}]")
+            f"setpts=PTS-STARTPTS+round({to_frame(x['at'], fps)}*{fps.denominator}/{fps.numerator}/TB)[t{n}]")
 
 
 def _run(args: list[str], on_time: Callable[[float], None], check_cancel: Callable[[], None]) -> None:
@@ -722,7 +975,7 @@ def run(ctx: TaskContext) -> None:
         ctx.set_status("rendering")
         files = []
         for i, seg in enumerate(parts):
-            file = tmp / f"{i:04d}.mkv"
+            file = tmp / f"{i:04d}.mov"
             done = seg["start"] / fps
 
             def on_time(t: float, done=done) -> None:
@@ -731,10 +984,17 @@ def run(ctx: TaskContext) -> None:
             _run(segment_args(p, seg, file), on_time, ctx.check_cancel)
             files.append(file)
         listing = _listing(tmp / "aroll.txt", files)
-        aroll = tmp / "aroll.mkv"
+        aroll = tmp / "aroll.mov"
         progress(AROLL_SHARE, "assemblage de l'A-roll")
         _run([tool("ffmpeg"), "-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-f", "concat", "-safe", "0",
               "-i", str(listing), "-c", "copy", str(aroll)], lambda t: None, ctx.check_cancel)
+        mask = Path(p.get("facecam_mask") or "")
+        if any(o.get("facecam") for o in p["overlays"]) and not mask.is_file():
+            progress(AROLL_SHARE, "masque du face cam décalé")
+            mask.parent.mkdir(parents=True, exist_ok=True)
+            part = mask.with_name(f".{mask.name}")
+            _run(facecam.mask_args(p["width"], p["height"], fps, part), lambda t: None, ctx.check_cancel)
+            part.replace(mask)
         mix = tmp / "mix.wav"
         _run(mix_args(p, aroll, mix, tmp / "mix.txt"),
              lambda t: progress(AROLL_SHARE + min(t / duration, 1.0) * MIX_SHARE, "mix des sons"), ctx.check_cancel)
@@ -742,7 +1002,7 @@ def run(ctx: TaskContext) -> None:
         done_share = AROLL_SHARE + MIX_SHARE
         files = []
         for i, span in enumerate(parts):
-            file = tmp / f"final-{i:04d}.mkv"
+            file = tmp / f"final-{i:04d}.mov"
             done = span[0] / fps
 
             def on_time(t: float, done=done) -> None:
