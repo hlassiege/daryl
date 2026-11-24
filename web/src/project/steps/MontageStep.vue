@@ -22,12 +22,13 @@ import ImageSearchQueue from "./montage/ImageSearchQueue.vue";
 import Inspector from "./montage/Inspector.vue";
 import MonteurChat from "./montage/MonteurChat.vue";
 import TaskQueue from "./montage/TaskQueue.vue";
-import { addMedia, bladeAroll, bladeItem, frameStep, insertAroll, isVideo, pauseMotion, remove, unpauseMotion, type Shift } from "./montage/ops";
+import { addMedia, bladeAroll, bladeItem, insertAroll, isVideo, pauseMotion, remove, unpauseMotion, type Shift } from "./montage/ops";
 import Preview from "./montage/Preview.vue";
 import StylePicker from "./montage/StylePicker.vue";
 import Timeline from "./montage/Timeline.vue";
 import { brollPlaces, clipStarts, fxSpan, needsAnim, spanOf, tcd, trackLabel, TYPE_COLOR, type AnimState, type Beat, type AvailableMedia, type Broll, type MontageTask, type Motion, type Selection, type Shot, type Timeline as TL, type Track } from "./montage/types";
 import { useMontage } from "./montage/useMontage";
+import { useMontagePlayer } from "./montage/useMontagePlayer";
 import { useStoryboard } from "./montage/useStoryboard";
 
 const { t: tr } = useI18n();
@@ -42,7 +43,10 @@ const pieces = computed<Piece[]>(() => (view.value?.source && tl.value
   : []));
 // un clip tout juste inséré : son adresse dans la liste des médias, le temps que le serveur la renvoie
 const mediaUrl = (src: string) => view.value?.media[src]?.url ?? M.available.value.find((m) => m.src === src)?.url ?? "";
-const player = usePlaylist(pieces);
+// le proxy (le vrai rendu, image par image) là où il est prêt, l'aperçu en direct ailleurs
+const player = useMontagePlayer(project.value.id, usePlaylist(pieces, { space: false }), {
+  rev: () => view.value?.rev, dirty: () => M.dirty.value || M.holding.value, fps: () => view.value?.source?.fps || 25,
+});
 const t = computed(() => player.t.value);
 const seek = (s: number) => player.seek(Math.max(0, Math.min(s, M.total.value)));
 
@@ -346,7 +350,6 @@ function onKey(e: KeyboardEvent) {
   const el = e.target as HTMLElement | null;
   if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
   const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-  const fps = view.value?.source?.fps || 25;
   let handled = true;
   if (ctrl && k === "z") M.undo();
   else if (ctrl && k === "b") blade("aroll", "", t.value);
@@ -355,8 +358,9 @@ function onKey(e: KeyboardEvent) {
   else if (k === "k") { if (player.playing.value) player.toggle(); }
   else if (k === "l") { if (!player.playing.value) player.toggle(); }
   else if (k === "j") seek(t.value - 5);
-  else if (e.key === "ArrowLeft") seek(e.shiftKey ? t.value - 1 : frameStep(t.value, -1, fps));
-  else if (e.key === "ArrowRight") seek(e.shiftKey ? t.value + 1 : frameStep(t.value, 1, fps));
+  // image par image : celles du proxy (le rendu), à l'image près
+  else if (e.key === "ArrowLeft") { if (e.shiftKey) seek(t.value - 1); else player.stepFrame(-1); }
+  else if (e.key === "ArrowRight") { if (e.shiftKey) seek(t.value + 1); else player.stepFrame(1); }
   else if (e.key === "ArrowUp") seek([...edges()].reverse().find((x) => x < t.value - 0.01) ?? 0);
   else if (e.key === "ArrowDown") seek(edges().find((x) => x > t.value + 0.01) ?? M.total.value);
   else if (e.key === "Home") seek(0);
@@ -456,6 +460,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKey));
         <Timeline ref="timeline" v-model:selection="selection" :tl="tl" :total="M.total.value" :t="t" :tool="tool"
           :source-duration="view.source.duration" :analysis="view.analysis" :peaks="peaks"
           :media="view.media" :motions="view.motions" :playing="player.playing.value" :ghosts="ghosts" :beat-sel="beatSel"
+          :proxy="player.exact.proxy.manifest.value?.pieces" :proxy-stale="player.exact.stale.value"
           :words="SB.view.value?.words" :lead="SB.view.value?.lead" :tail="SB.view.value?.tail"
           @seek="seek" @edit="edit" @commit="M.save(150)" @hold="(h: boolean) => (M.holding.value = h)" @blade="blade"
           @ghost="openBeat" @beat="moveBeat" @beat-commit="SB.flush()" @drop="dropMedia" />

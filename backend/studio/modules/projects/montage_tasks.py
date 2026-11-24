@@ -33,6 +33,11 @@ setTimeout, de Date.now(), de Math.random(), de repeat infini.
 (instant du mot dans contexte.md) − at.
 - Apparitions sûres au seek : gsap.set(el, {autoAlpha: 0}) au départ, puis tl.to(el, {autoAlpha: 1}) \
 + un fromTo pour le mouvement. Anime transform et opacity, pas width/height/top/left.
+- Le rendu se fait en morceaux, chacun dans une page neuve qui saute directement à son instant : chaque image doit \
+se dessiner d'après le seul temps de la timeline. Un canvas se dessine dans tl.eventCallback("onUpdate", draw) \
+(après tous les tweens), jamais dans le onUpdate d'un tween (il dessinerait avec l'état d'avant : la première \
+image de chaque morceau montrerait le début du motion, en stroboscope). Un tracé SVG (strokeDashoffset) à bout \
+rond reste caché (autoAlpha: 0) jusqu'à son départ : un trait de longueur nulle se dessine en point.
 - Entrée ET sortie animées dans la composition (c'est la transition) : sortie dans les 0,4 dernières \
 secondes. Garde 80 px de marge avec les bords. Respecte la place du beat (plein écran, tiers gauche \
 ou droit, bandeau haut ou bas) : hors plein écran, rien ne passe sur le visage.
@@ -531,6 +536,13 @@ def render_motion(ctx: TaskContext) -> None:
         hyperframes.render(directory, output, on_progress, ctx.check_cancel, extra)
     finally:
         page.unlink(missing_ok=True)
+    glitches = seek_glitches(output, int(hyperframes.RENDER_OPTIONS[1]))
+    if glitches:
+        output.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"images isolées au début des morceaux du rendu ({', '.join(f'{f / 30:.2f} s' for f in glitches[:4])}) : "
+            "la composition se dessine d'après l'image d'avant. Dessiner dans tl.eventCallback(\"onUpdate\", …), "
+            "pas dans le onUpdate d'un tween, et ne rien garder d'une image à l'autre")
     # les rendus précédents de ce motion ne servent plus
     for old in output.parent.glob(f"{item_id}-*.mov"):
         if old != output:
@@ -539,6 +551,37 @@ def render_motion(ctx: TaskContext) -> None:
         montage.export(pid)
     except Exception:  # noqa: BLE001
         pass
+    # les morceaux du proxy qui attendaient ce motion
+    from . import proxy
+
+    try:
+        proxy.ensure(pid)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def seek_glitches(path: Path, workers: int) -> list[int]:
+    """
+    Les images isolées (différentes de leurs deux voisines, qui se ressemblent) tombées au début d'un des morceaux
+    que se partagent les workers du rendu : la signature d'une composition qui dépend de l'image d'avant (chaque
+    morceau part d'une page neuve, qui saute directement à son instant). Au moins deux, sinon c'est un flash voulu.
+    """
+    w, h = 32, 18
+    raw = subprocess.run([tool("ffmpeg"), "-v", "error", "-i", str(path), "-vf", f"scale={w}:{h},format=gray",
+                          "-f", "rawvideo", "-"], capture_output=True).stdout
+    n = w * h
+    frames = [raw[i:i + n] for i in range(0, len(raw) - n + 1, n)]
+    diff = lambda a, b: sum(abs(x - y) for x, y in zip(a, b)) / n
+    count = len(frames)
+    starts = {round(k * count / workers) for k in range(1, workers)} | {k * math.ceil(count / workers) for k in range(1, workers)}
+    hits = []
+    for f in range(1, count - 1):
+        if not any(abs(f - s) <= 1 for s in starts):
+            continue
+        a, b, c = diff(frames[f - 1], frames[f]), diff(frames[f], frames[f + 1]), diff(frames[f - 1], frames[f + 1])
+        if a > 6 and b > 6 and c < 0.5 * min(a, b):
+            hits.append(f)
+    return hits if len(hits) >= 2 else []
 
 
 # --- Forme d'onde et vignettes ------------------------------------------------------------

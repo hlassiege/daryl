@@ -11,7 +11,8 @@ export interface Piece { src: string; start: number; end: number; on: boolean }
 
 const len = (p: Piece) => p.end - p.start;
 
-export function usePlaylist(pieces: Ref<Piece[]>) {
+/** `space: false` : la barre d'espace est écoutée par celui qui pilote la lecture (le montage, useMontagePlayer). */
+export function usePlaylist(pieces: Ref<Piece[]>, opts: { space?: boolean } = {}) {
   const video = ref<HTMLVideoElement | null>(null);
   const t = ref(0);
   const playing = ref(false);
@@ -155,7 +156,8 @@ export function usePlaylist(pieces: Ref<Piece[]>) {
     if (el?.tagName === "BUTTON") el.blur();
     toggle();
   }
-  onMounted(() => window.addEventListener("keydown", onKey));
+  const space = opts.space ?? true;
+  onMounted(() => { if (space) window.addEventListener("keydown", onKey); });
   onUnmounted(() => {
     window.removeEventListener("keydown", onKey);
     cancelAnimationFrame(raf);

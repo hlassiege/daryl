@@ -18,7 +18,7 @@ from ..animations import kit
 from ..youtube import service as youtube
 from . import (asset_tasks, assets, autoderush, cleanup, derush, kit_adapt, library, migrate, montage, publish, render, roast, runtime, script,
                service, storyboard, storyboard_chat, thumbs, timeline, transitions)
-from . import beat_anim
+from . import beat_anim, proxy
 
 router = APIRouter()
 migrate.run()
@@ -1494,6 +1494,26 @@ def _montage_view(pid: str) -> dict:
 def get_montage(pid: str):
     _check(pid)
     return _montage_view(pid)
+
+
+@router.get("/{pid}/montage/proxy")
+def montage_proxy(pid: str, at: float | None = None):
+    """Le proxy du montage (proxy.py) : ses morceaux, prêts ou non. `at` : la tête de lecture, rendue en premier."""
+    _check(pid)
+    try:
+        return proxy.view(pid, at)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@router.get("/{pid}/montage/proxy/{sig}.mp4")
+def montage_proxy_piece(pid: str, sig: str):
+    _check(pid)
+    path = proxy.piece_file(pid, sig) if re.fullmatch(r"[0-9a-f]{16}", sig) else None
+    if not path or not path.is_file():
+        raise HTTPException(404, "morceau pas encore rendu")
+    # un morceau ne change jamais : son nom est l'empreinte de son contenu
+    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @router.get("/{pid}/montage/media")

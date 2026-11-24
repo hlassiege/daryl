@@ -279,7 +279,7 @@ def render(ctx: TaskContext) -> None:
         partial.replace(dest)
 
 
-from . import asset_tasks, autoderush, beat_anim, kit_adapt, montage, montage_tasks, publish, render as long_render, roast, storyboard, storyboard_chat, thumb_tasks, thumbs  # noqa: E402
+from . import asset_tasks, autoderush, beat_anim, kit_adapt, montage, montage_tasks, proxy, publish, render as long_render, roast, storyboard, storyboard_chat, thumb_tasks, thumbs  # noqa: E402
 
 TASKS = {
     # un type de job (et une file) par modèle d'image : les modèles tournent en parallèle
@@ -304,6 +304,8 @@ TASKS = {
     "project_motion_render": Task(queue="render", run=montage_tasks.render_motion),
     # sa propre file : un rendu long ne bloque pas celui des motions
     long_render.KIND: Task(queue="long_render", run=long_render.run),
+    # le proxy du montage : sa propre file, il tourne en fond pendant qu'on monte
+    proxy.KIND: Task(queue="proxy", run=proxy.run),
     publish.KIND: Task(queue="upload", run=publish.upload),
     "project_montage_media": Task(queue="media", run=montage_tasks.media),
     "project_titles": Task(queue="titles", run=titles),

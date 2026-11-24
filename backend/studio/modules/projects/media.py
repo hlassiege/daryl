@@ -3,14 +3,39 @@ Infos sur les fichiers vidéo / audio (ffprobe) : durée, image, date de tournag
 """
 import json
 import subprocess
+import threading
 from datetime import datetime
 from pathlib import Path
 
 from ...core.system import tool
 
 
+# les infos déjà lues, par fichier (chemin, taille, date) : le proxy du montage (proxy.py) relit tous les médias de la
+# timeline à chaque demande de l'aperçu
+_PROBED: dict[tuple[str, int, int], dict] = {}
+_PROBED_LOCK = threading.Lock()
+
+
 def probe(path: Path) -> dict:
     """{duration, width, height, fps, fps_num, fps_den, colorspace, audio, timecode, shot_at} ; vide si ffprobe échoue."""
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return _probe(path)
+    key = (str(path), st.st_size, st.st_mtime_ns)
+    with _PROBED_LOCK:
+        found = _PROBED.get(key)
+    if found is None:
+        found = _probe(path)
+        if found:
+            with _PROBED_LOCK:
+                if len(_PROBED) > 2000:
+                    _PROBED.clear()
+                _PROBED[key] = found
+    return dict(found)
+
+
+def _probe(path: Path) -> dict:
     try:
         out = subprocess.run(
             [tool("ffprobe"), "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],

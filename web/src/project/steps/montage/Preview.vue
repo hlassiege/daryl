@@ -6,6 +6,11 @@
  * le rendu final se fait dans Resolve.
  * Un beat du storyboard pas encore fait s'affiche en slide, à sa place à l'écran, sa consigne modifiable sur place ;
  * un zoom ou un B-roll vidéo pas encore posé se voit déjà tel qu'il sera (avec une étiquette).
+ * Pendant un motion qui décale le face cam (facecam.ts), l'A-roll passe devant lui, en carte à droite.
+ * Au montage, là où le proxy est prêt (useMontagePlayer, mode exact), c'est lui qu'on voit et qu'on entend : le vrai
+ * rendu, image par image. Les calques imités (A-roll, B-roll, motions, sons) sont alors retirés ; restent par-dessus
+ * ce qui n'est pas dans le rendu et sert au montage : slides et étiquettes des beats pas encore faits, motion pas
+ * encore écrit, poignées des textes (le contour du texte sélectionné, les textes à attraper sans leur dessin), chapitre.
  */
 import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -13,16 +18,19 @@ import { useRoute } from "vue-router";
 import { domToCanvas } from "modern-screenshot";
 import { mmss } from "../../../lib/format";
 import type { Playlist } from "../derush/usePlaylist";
+import type { ExactView } from "./useMontagePlayer";
 import SlideFrame from "../shorts/SlideFrame.vue";
 import { fxFrame, layersAt } from "../../../lib/transitions";
 import LayerVideo from "./LayerVideo.vue";
+import { facecamBox, facecamJoins, facecamProgress } from "./facecam";
 import { releaseMedia } from "../../../lib/media";
 import {
-  type ArollClip, clipStarts, isImage, slideImage, tcd, TEXT_BORDER, TEXT_FADE, TEXT_FONT, type AnimState, type Beat, type MontageView, type TextNote, type Timeline, type Visual, zoomAmount,
+  type ArollClip, bareVideo, clipStarts, slideImage, tcd, TEXT_BORDER, TEXT_FADE, TEXT_FONT, type AnimState, type Beat, type MontageView, type TextNote, type Timeline, type Visual, zoomAmount,
 } from "./types";
 
 const props = defineProps<{
-  player: Playlist; tl: Timeline; view: MontageView;
+  /** au montage, avec le proxy (exact) ; ailleurs (storyboard), l'aperçu en direct seul */
+  player: Playlist & { exact?: ExactView }; tl: Timeline; view: MontageView;
   /** les beats du storyboard sans animation, montrés en slide */
   beats?: Beat[];
   /** « Créer l'animation » sur la slide (absent : pas de bouton), et l'état de chaque création */
@@ -49,11 +57,37 @@ async function copySearch(b: Beat) {
 }
 
 const el = ref<HTMLVideoElement | null>(null);
-onMounted(() => { props.player.video.value = el.value; });
-onBeforeUnmount(() => { props.player.video.value = null; releaseMedia(el.value); });
+const proxyEl = ref<HTMLVideoElement | null>(null);
+onMounted(() => {
+  props.player.video.value = el.value;
+  if (props.player.exact) props.player.exact.video.value = proxyEl.value;
+});
+onBeforeUnmount(() => {
+  props.player.video.value = null;
+  releaseMedia(el.value);
+  if (props.player.exact) props.player.exact.video.value = null;
+});
 
 const t = computed(() => props.player.t.value);
 const playing = computed(() => props.player.playing.value);
+// --- le proxy : le vrai rendu sous la tête de lecture (les calques imités se retirent)
+const X = props.player.exact ?? null;
+const exactMode = computed(() => X?.mode.value === "exact");
+/** la lecture exacte impossible dans ce navigateur (type refusé par Media Source), ou tombée en panne */
+const exactOff = computed(() => {
+  if (!X?.proxy.manifest.value) return null;
+  if (!X.proxy.supported.value) return tr("editing.proxy.unsupported");
+  return X.proxy.fatal.value ? tr("editing.proxy.failed", { e: X.proxy.fatal.value }) : null;
+});
+const fps = computed(() => X?.fps.value ?? props.view.source?.fps ?? 30);
+const frameNo = computed(() => X?.frame.value ?? Math.floor(t.value * fps.value + 0.05));
+/** 01:23:12 (minutes, secondes, image) */
+const tcFrame = computed(() => {
+  const f = frameNo.value, s = Math.floor(f / fps.value);
+  const ff = Math.max(0, Math.min(Math.ceil(fps.value) - 1, Math.round(f - s * fps.value)));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}:${String(ff).padStart(2, "0")}`;
+});
+const stepFrame = (n: number) => (X ? X.stepFrame(n) : props.player.seek(Math.max(0, (frameNo.value + n) / fps.value)));
 const step = (s: number) => props.player.seek(Math.max(0, Math.min(t.value + s, props.player.total.value)));
 
 // --- volume de l'A-roll : celui du clip sous la tête de lecture. Par Web Audio, pour pouvoir monter au-dessus de
@@ -85,7 +119,7 @@ onUnmounted(() => { audio?.ctx.close().catch(() => {}); });
 // --- zoom de l'A-roll (sa courbe selon son style, comme à l'export)
 // les beats du storyboard qui sont faits sans animation : vus tels qu'ils seront posés
 const beatAt = (type: Beat["type"]) => props.beats?.find((b) => b.type === type && t.value >= b.at && t.value < b.at + b.dur
-  && (type !== "broll" || (!!b.src && !isImage(b.src))));
+  && (type !== "broll" || bareVideo(b)));
 const zoomBeat = computed(() => beatAt("zoom") ?? null);
 const brollBeat = computed(() => beatAt("broll") ?? null);
 const mediaUrl = (src: string) => props.view.media[src]?.url ?? props.visuals?.find((v) => v.src === src)?.url ?? "";
@@ -152,10 +186,20 @@ const brolls = computed(() => {
   }
   return items;
 });
-const brollLayers = computed(() => layersAt(brolls.value, t.value).map((l) => {
-  const b = brolls.value.find((x) => x.id === l.id)!;
-  return { ...l, url: mediaUrl(b.src), time: b.in + l.local };
-}));
+// les plans qui arrivent dans les 2 s sont déjà là, invisibles et calés sur leur première image : sinon le lecteur
+// se charge au moment de la coupe et l'A-roll se voit quelques images entre deux plans (le rendu n'a pas ce trou)
+const PRELOAD = 2;
+const brollLayers = computed(() => {
+  const now = layersAt(brolls.value, t.value).map((l) => {
+    const b = brolls.value.find((x) => x.id === l.id)!;
+    return { ...l, url: mediaUrl(b.src), time: b.in + l.local, pre: false };
+  });
+  const shown = new Set(now.map((l) => l.id));
+  const soon = brolls.value.filter((b) => !shown.has(b.id) && b.at > t.value && b.at - t.value <= PRELOAD)
+    .map((b) => ({ id: b.id, local: 0, style: { opacity: 0 } as Record<string, string | number>, veil: undefined, over: false,
+      url: mediaUrl(b.src), time: b.in, pre: true }));
+  return [...now, ...soon];
+});
 
 // --- motion design
 const stage = ref<HTMLElement>();
@@ -173,6 +217,36 @@ const motionLayers = computed(() => layersAt(
     url: props.view.motions[m.id]!.html! } };
 }));
 const motion = computed(() => motionLayers.value[0] ?? null);
+// le face cam décalé par le motion en cours (pas sous un motion en pause : l'A-roll y est noir)
+// la carte ne fait son trajet que contre le visage en plein cadre (facecamJoins)
+const facecamJoin = computed(() => {
+  const joins = facecamJoins([
+    ...props.tl.broll.map((b) => ({ at: b.at, dur: b.out - b.in, cover: true })),
+    ...props.tl.motion.map((m) => {
+      const st = props.view.motions[m.id];
+      return { at: m.at, dur: m.dur, cover: !!st?.cover, enter: st?.facecam?.enter, exit: st?.facecam?.exit };
+    }),
+  ]);
+  return Object.fromEntries(props.tl.motion.map((m, i) => [m.id, joins[props.tl.broll.length + i]]));
+});
+const facecam = computed(() => {
+  for (const m of props.tl.motion) {
+    const spec = props.view.motions[m.id]?.facecam;
+    if (!spec || t.value < m.at || t.value >= m.at + m.dur || props.tl.aroll.some((c) => c.pause === m.id)) continue;
+    return facecamBox(facecamProgress(t.value - m.at, m.dur, facecamJoin.value[m.id]), spec.x);
+  }
+  return null;
+});
+const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
+// la carte découpe l'image (rectangle arrondi), la vidéo y est réduite et recentrée
+const fcClip = computed(() => {
+  const f = facecam.value;
+  return f ? { zIndex: 4, clipPath: `inset(${pct(f.y)} ${pct(1 - f.x - f.w)} ${pct(1 - f.y - f.h)} ${pct(f.x)} round ${f.r * stageW.value * 9 / 16}px)` } : {};
+});
+const fcMove = computed(() => {
+  const f = facecam.value;
+  return f ? { transform: `translate(${pct(f.vx - 0.5)}, ${pct(f.vy - 0.5)}) scale(${f.s})` } : {};
+});
 const motionPending = computed(() => {
   const m = props.tl.motion.find((k) => t.value >= k.at && t.value < k.at + k.dur);
   return m && !props.view.motions[m.id]?.html ? m : null;
@@ -216,9 +290,10 @@ function moveText(e: PointerEvent) {
 
 // --- sons : un lecteur par son en cours
 const players = new Map<string, HTMLAudioElement>();
-watch([t, playing], () => {
+watch([t, playing, exactMode], () => {
   const active = new Set<string>();
-  if (playing.value) {
+  // en mode exact, le proxy a le mix complet
+  if (playing.value && !exactMode.value) {
     for (const s of props.tl.audio) {
       if (t.value < s.at || t.value >= s.at + s.out - s.in) continue;
       const url = props.view.media[s.src]?.url;
@@ -245,7 +320,7 @@ onUnmounted(() => { for (const a of players.values()) releaseMedia(a); players.c
 // vidéo se voit déjà, une étiquette dit qu'il reste à poser
 const beat = computed(() => (motion.value ? null
   : props.beats?.find((b) => t.value >= b.at && t.value < b.at + b.dur && b.type !== "zoom"
-    && !(b.type === "broll" && b.src && !isImage(b.src))) ?? null));
+    && !bareVideo(b)) ?? null));
 const toPlace = computed(() => [zoomBeat.value, brollBeat.value].filter((b): b is Beat => !!b));
 
 function slideKind(b: Beat) {
@@ -270,35 +345,51 @@ async function capture(W = 1280): Promise<string | null> {
   const g = canvas.getContext("2d")!;
   g.fillStyle = "#1d1e20";
   g.fillRect(0, 0, W, H);
-  const a = el.value;
-  if (a && a.readyState >= 2 && a.videoWidth) {
+  const a = el.value, f = facecam.value;
+  const drawAroll = () => {
+    if (!a || a.readyState < 2 || !a.videoWidth) return;
     // comme le CSS : translate(-x, -y) scale(s) autour du centre, vidéo en contain
     const z = zoom.value, k = Math.min(W / a.videoWidth, H / a.videoHeight);
     const w = a.videoWidth * k, h = a.videoHeight * k;
     g.save();
+    if (f) {
+      // la carte du face cam décalé : découpée, puis la vidéo réduite autour de son centre
+      g.beginPath();
+      g.roundRect(f.x * W, f.y * H, f.w * W, f.h * H, f.r * H);
+      g.clip();
+      g.translate(f.vx * W, f.vy * H);
+      g.scale(f.s, f.s);
+      g.translate(-W / 2, -H / 2);
+    }
     g.translate(W / 2 - z.x * W, H / 2 - z.y * H);
     g.scale(z.s, z.s);
     g.translate(-W / 2, -H / 2);
     g.drawImage(a, (W - w) / 2, (H - h) / 2, w, h);
     g.restore();
-  }
-  for (const b of box.querySelectorAll<HTMLVideoElement>("video.broll")) {
-    if (b.readyState < 2 || !b.videoWidth) continue;
+  };
+  // en mode exact, l'image du proxy est tout le rendu (A-roll, B-roll, motion, textes)
+  const px = proxyEl.value, exact = exactMode.value && !!px && px.readyState >= 2 && !!px.videoWidth;
+  if (exact) g.drawImage(px!, 0, 0, W, H);
+  if (!f && !exact) drawAroll();
+  for (const b of exact ? [] : box.querySelectorAll<HTMLVideoElement>("video.broll")) {
+    // un plan préchargé (invisible) n'est pas encore à l'image
+    if (b.readyState < 2 || !b.videoWidth || b.style.opacity === "0") continue;
     // en cover
     const k = Math.max(W / b.videoWidth, H / b.videoHeight), w = W / k, h = H / k;
     g.drawImage(b, (b.videoWidth - w) / 2, (b.videoHeight - h) / 2, w, h, 0, 0, W, H);
   }
-  for (const f of box.querySelectorAll("iframe")) {
+  for (const f of exact ? [] : box.querySelectorAll("iframe")) {
     const doc = f.contentDocument;
     if (!doc?.documentElement) continue;
     const m = await domToCanvas(doc.documentElement, { width: 1920, height: 1080 }).catch(() => null);
     if (m) g.drawImage(m, 0, 0, W, H);
   }
+  if (f && !exact) drawAroll();
   // les calques un par un, sans les boutons : capturer tout l'aperçu attendrait le chargement de ses vidéos
   const at = box.getBoundingClientRect(), k = W / at.width;
   const layers = [...box.children].filter((n): n is HTMLElement => n instanceof HTMLElement
     && !(n instanceof HTMLVideoElement || n instanceof HTMLIFrameElement) && !n.classList.contains("pbar")
-    && !n.classList.contains("layer") && !!n.offsetWidth);
+    && !n.classList.contains("layer") && !n.classList.contains("mode") && !!n.offsetWidth);
   for (const n of layers) {
     const r = n.getBoundingClientRect();
     const c = await domToCanvas(n, { scale: k, filter: (x) => !(x instanceof HTMLButtonElement || (x instanceof HTMLElement && x.classList.contains("s-acts"))) }).catch(() => null);
@@ -312,24 +403,31 @@ defineExpose({ capture });
 <template>
   <div class="preview">
     <div ref="stage" class="stage hatch-dark">
-      <div class="aroll-box layer" :style="videoStyle" @click="player.toggle()">
-        <video ref="el" class="aroll" preload="auto" playsinline :style="arollFx?.main" />
-        <div v-if="arollFx?.veil" class="veil" :style="arollFx.veil" />
-        <LayerVideo v-if="ghost" class="aroll ghost" :class="{ idle: !arollFx }" :src="ghost.url"
-          :time="ghost.time" :playing="playing && !!arollFx && !arollFx.held" :style="arollFx?.ghost" />
+      <div class="fc-box layer" :class="{ hidden: exactMode }" :style="fcClip">
+        <div class="fc-move" :style="fcMove">
+          <div class="aroll-box" :style="videoStyle" @click="player.toggle()">
+            <video ref="el" class="aroll" preload="auto" playsinline :style="arollFx?.main" />
+            <div v-if="arollFx?.veil" class="veil" :style="arollFx.veil" />
+            <LayerVideo v-if="ghost" class="aroll ghost" :class="{ idle: !arollFx }" :src="ghost.url"
+              :time="ghost.time" :playing="playing && !exactMode && !!arollFx && !arollFx.held" :style="arollFx?.ghost" />
+          </div>
+        </div>
       </div>
-      <template v-for="l in brollLayers" :key="l.id">
+      <template v-for="l in exactMode ? [] : brollLayers" :key="l.id">
         <div v-if="l.veil && !l.over" class="veil layer" :style="l.veil" />
-        <LayerVideo class="broll" :src="l.url" :time="l.time" :playing="playing" :style="l.style" />
+        <LayerVideo class="broll" :src="l.url" :time="l.time" :playing="playing && !l.pre" :style="l.style" />
         <div v-if="l.veil && l.over" class="veil layer" :style="l.veil" />
       </template>
-      <template v-for="l in motionLayers" :key="l.slide.url">
+      <template v-for="l in exactMode ? [] : motionLayers" :key="l.slide.url">
         <div v-if="l.veil && !l.over" class="veil layer" :style="l.veil" />
         <div class="mlayer layer" :style="l.style">
           <SlideFrame :slide="l.slide" :local="l.local" format="youtube" :scale="stageW / 1920" :visible="true" />
         </div>
         <div v-if="l.veil && l.over" class="veil layer" :style="l.veil" />
       </template>
+      <!-- le proxy : le rendu tel qu'il sortira, par-dessus les calques imités (retirés quand il est là) -->
+      <video v-if="X" ref="proxyEl" class="proxy layer" :class="{ on: exactMode }" preload="auto" playsinline
+        @click="player.toggle()" />
       <div v-if="motionPending && !beat" class="pending">
         <span class="kind mono">motion · {{ motionPending.kind || tr("editing.preview.toWrite") }}</span>
         <span class="what">{{ motionPending.title }}</span>
@@ -378,7 +476,7 @@ defineExpose({ capture });
       </div>
       <!-- les textes : un calque de la taille de l'image (capturé d'un bloc), seuls les textes attrapent la souris -->
       <div v-if="texts.length" class="texts">
-        <div v-for="x in texts" :key="x.x.id" class="txt" :class="{ sel: x.sel, drag: editable }" :style="x.style"
+        <div v-for="x in texts" :key="x.x.id" class="txt" :class="{ sel: x.sel, drag: editable, drawn: exactMode && !!x.x.text.trim() }" :style="x.style"
           @pointerdown="downText($event, x.x)" @pointermove="moveText" @pointerup="textDrag = null" @pointercancel="textDrag = null">
           {{ x.x.text.trim() ? x.x.text : tr("editing.preview.textPlaceholder") }}
         </div>
@@ -390,16 +488,23 @@ defineExpose({ capture });
         <button v-if="create" class="x-btn s-del" :title="tr('editing.storyboard.remove')" @click.stop="emit('remove', b.id)">×</button>
       </div>
       <span v-if="chapter" class="chap mono">{{ chapter }}</span>
+      <span v-if="X && !exactOff" class="mode mono" :class="{ exact: exactMode }"
+        :title="X.proxy.error.value ? tr('editing.proxy.unavailableTitle', { e: X.proxy.error.value }) : exactMode ? tr('editing.proxy.exactTitle') : X.stale.value ? tr('editing.proxy.staleTitle') : tr('editing.proxy.liveTitle')">
+        {{ exactMode ? tr("editing.proxy.exact") : tr("editing.proxy.live") }}<template v-if="X.proxy.error.value"> · {{ tr("editing.proxy.unavailable") }}</template><template v-else-if="X.computing.value"> · {{ tr("editing.proxy.computing", { pct: Math.floor(X.ready.value * 100) }) }}</template>
+      </span>
       <div class="pbar"><div :style="{ width: `${player.total.value ? (t / player.total.value) * 100 : 0}%` }" /></div>
     </div>
     <div class="bar">
       <button class="btn ctl" :title="tr('editing.preview.start')" @click="player.seek(0)">⏮</button>
       <button class="btn ctl" :title="tr('editing.preview.back5')" @click="player.seek(t - 5)">−5 s</button>
       <button class="btn ctl" :title="tr('editing.preview.back1')" @click="step(-1)">−1 s</button>
+      <button class="btn ctl fstep" :title="tr('editing.preview.prevFrame')" @click="stepFrame(-1)"><span class="fr">◂</span></button>
       <button class="btn dark play" :title="tr('editing.preview.playPause')" @click="player.toggle()">{{ playing ? "❚❚" : "▶" }}</button>
+      <button class="btn ctl fstep" :title="tr('editing.preview.nextFrame')" @click="stepFrame(1)"><span class="fr">▸</span></button>
       <button class="btn ctl" :title="tr('editing.preview.fwd1')" @click="step(1)">+1 s</button>
       <button class="btn ctl" :title="tr('editing.preview.fwd5')" @click="player.seek(t + 5)">+5 s</button>
-      <span class="mono now">{{ tcd(t) }}</span><span class="mono dim">/ {{ mmss(player.total.value) }}</span>
+      <span class="mono now" :title="tr('editing.preview.frame', { n: frameNo })">{{ tcFrame }}</span><span class="mono dim">/ {{ mmss(player.total.value) }}</span>
+      <span v-if="exactOff" class="off-note" :title="exactOff">{{ tr("editing.proxy.liveOnly") }}</span>
       <span class="spacer" />
       <button v-if="!playing" class="btn ctl" :title="tr('editing.preview.reportTitle')" @click="emit('report')">{{ tr("editing.preview.report") }}</button>
     </div>
@@ -409,9 +514,19 @@ defineExpose({ capture });
 <style scoped>
 .preview { display: flex; flex-direction: column; gap: 8px; }
 .stage { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background-color: #1d1e20; }
+/* la carte du face cam décalé (au-dessus du motion pendant qu'il la demande) : fc-box découpe, fc-move réduit */
+.fc-box, .fc-move { position: absolute; inset: 0; transform-origin: center; }
 .aroll-box { position: absolute; inset: 0; cursor: pointer; transform-origin: center; }
+/* ce qui se lit par-dessus l'image reste devant la carte */
+.texts, .pending, .slide, .to-place, .tag, .chap, .pbar, .mode { z-index: 5; }
 .aroll { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .ghost { pointer-events: none; }
+.fc-box.hidden { visibility: hidden; }
+/* le proxy, au-dessus des calques imités, sous ce qui se lit par-dessus l'image */
+.proxy { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; z-index: 4; visibility: hidden; cursor: pointer; background: #000; }
+.proxy.on { visibility: visible; }
+/* le rendu dessine déjà le texte : on n'en garde que la place (clic, glisser) et le contour s'il est sélectionné */
+.txt.drawn { color: transparent !important; -webkit-text-stroke-color: transparent !important; }
 .ghost.idle { visibility: hidden; }
 .broll { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 /* les calques d'une transition : la composition (mise à l'échelle par SlideFrame) et l'aplat d'un passage par une couleur */
@@ -439,6 +554,7 @@ defineExpose({ capture });
 .slide.left { left: 5%; top: 10%; bottom: 10%; width: 36%; justify-content: center; }
 .slide.top { left: 8%; right: 8%; top: 7%; height: 30%; justify-content: center; }
 .slide.lower { left: 8%; right: 8%; bottom: 7%; height: 30%; justify-content: center; }
+.slide.aside { left: 5%; top: 10%; bottom: 10%; width: 62%; justify-content: center; }
 .slide.find { left: 4%; bottom: 7%; width: 46%; max-height: 62%; gap: 5px; padding: 10px 12px; }
 .slide.find .s-show { -webkit-line-clamp: 3; font-size: 12px; }
 .s-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; pointer-events: auto; }
@@ -481,6 +597,12 @@ defineExpose({ capture });
 .slide.full .s-create { align-self: center; }
 .tag { position: absolute; left: 10px; top: 8px; font-size: 10.5px; color: #E8B02F; pointer-events: none; }
 .chap { position: absolute; right: 10px; top: 8px; max-width: 50%; font-size: 10.5px; color: #C8C9C5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.mode {
+  position: absolute; right: 8px; bottom: 8px; padding: 1px 6px; border-radius: 3px; font-size: 10px; pointer-events: auto;
+  color: #E8B02F; background: rgba(24, 25, 27, .7); border: 1px solid rgba(232, 176, 47, .5);
+}
+.mode.exact { color: #9FE0D7; border-color: rgba(124, 207, 196, .5); }
+.off-note { font-size: 11.5px; color: var(--faint); }
 .pbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .15); pointer-events: none; }
 .pbar > div { height: 3px; background: var(--red); }
 .bar { display: flex; align-items: center; gap: 8px; }
@@ -488,4 +610,10 @@ defineExpose({ capture });
 .btn.play { width: 42px; padding: 0; font-size: 12px; }
 .now { font-size: 12.5px; padding-left: 6px; }
 .dim { font-size: 12.5px; color: var(--faint); }
+.now, .dim { white-space: nowrap; }
+.fr { font-size: 15px; line-height: 1; }
+/* les boutons gardent leur taille ; trop étroit, la fin de la barre passe à la ligne */
+.bar { flex-wrap: wrap; row-gap: 6px; }
+.bar > .btn { flex-shrink: 0; }
+.btn.ctl.fstep { padding: 0 7px; }
 </style>

@@ -9,6 +9,8 @@
  * Les beats du storyboard pas encore faits, en pointillés sur leur piste à eux (au-dessus du motion : un beat peut
  * couvrir un plan déjà fait, pour le refaire), se glissent et se tirent aussi :
  * leurs bords s'aimantent aux mots (le début un peu avant un mot, la fin un peu après).
+ * Sous la règle, une bande dit où en est le proxy (le vrai rendu, lu à l'aperçu) : prêt, en calcul, en attente du
+ * rendu d'un motion, raté (survoler pour l'erreur).
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -19,6 +21,7 @@ import {
   clipStarts, clone, fxMax, type ArollClip, type AvailableMedia, fxSpan, prevJoined, spanOf, type Broll, type FxEnd, type Motion, type MontageView, type Selection, type Timeline,
   type Track, type ZoomStyle,
 } from "./types";
+import type { ProxyPiece, ProxyPieceState } from "./useProxy";
 
 const props = defineProps<{
   tl: Timeline; total: number; t: number; tool: "select" | "blade";
@@ -30,6 +33,8 @@ const props = defineProps<{
   beatSel?: string | null;
   /** les mots de la timeline [début, fin], et l'avance / la traîne d'un beat sur ses mots */
   words?: [number, number][]; lead?: number; tail?: number;
+  /** les morceaux du proxy, et s'ils sont dépassés (la timeline modifiée depuis) */
+  proxy?: ProxyPiece[]; proxyStale?: boolean;
 }>();
 const emit = defineEmits<{
   seek: [number]; edit: [(t: Timeline) => void]; commit: []; hold: [boolean]; blade: [Track, string, number];
@@ -158,6 +163,22 @@ const ticks = computed(() => {
 function label(t: number, step: number) {
   const m = Math.floor(t / 60), s = t - m * 60;
   return step < 1 ? `${m}:${s.toFixed(step < 0.1 ? 2 : 1).padStart(step < 0.1 ? 5 : 4, "0")}` : `${m}:${String(Math.round(s)).padStart(2, "0")}`;
+}
+
+// --- l'état du proxy sous la règle : les morceaux voisins de même état réunis, seulement ceux qu'on voit
+const bandV = computed(() => {
+  const out: { a: number; b: number; state: ProxyPieceState; error: string | null }[] = [];
+  for (const p of props.proxy ?? []) {
+    if (p.t1 < v0.value || p.t0 > v1.value) continue;
+    const last = out.at(-1);
+    if (last && last.state === p.state && p.state !== "error" && Math.abs(last.b - p.t0) < 1e-6) last.b = p.t1;
+    else out.push({ a: p.t0, b: p.t1, state: p.state, error: p.error });
+  }
+  return out;
+});
+function bandTitle(s: { state: ProxyPieceState; error: string | null }) {
+  const what = s.state === "error" ? tr("editing.proxy.band.error", { e: s.error ?? "" }) : tr(`editing.proxy.band.${s.state}`);
+  return props.proxyStale ? `${what} · ${tr("editing.proxy.band.stale")}` : what;
 }
 
 // --- éléments affichés
@@ -595,6 +616,8 @@ function motionState(id: string) {
             <span class="tick" :class="{ major: k.major }" :style="{ left: `${x(k.t)}px` }" />
             <span v-if="k.major" class="tlabel mono" :style="{ left: `${x(k.t) + 3}px` }">{{ label(k.t, ticks.step) }}</span>
           </template>
+          <span v-for="b in bandV" :key="`p-${b.a}`" class="pband" :class="[b.state, { stale: proxyStale }]"
+            :style="{ left: `${x(b.a)}px`, width: `${Math.max(1, x(b.b - b.a))}px` }" :title="bandTitle(b)" />
         </div>
 
         <!-- fonds des pistes -->
@@ -727,6 +750,14 @@ function motionState(id: string) {
 .ruler { position: absolute; top: 0; left: 0; width: 100%; border-bottom: 1px solid var(--line); cursor: ew-resize; background: #fff; z-index: 3; }
 .tick { position: absolute; bottom: 0; width: 1px; height: 5px; background: var(--dash); }
 .tick.major { height: 10px; background: var(--faint); }
+/* l'état du proxy, au pied de la règle */
+.pband { position: absolute; bottom: 0; height: 3px; }
+.pband.ready { background: #7CCFC4; }
+.pband.todo { background: repeating-linear-gradient(-45deg, #E8B02F 0 4px, #F6DFA4 4px 8px); background-size: 11.3px 3px; animation: pband 1s linear infinite; }
+.pband.waiting { background: #B9A6F2; }
+.pband.error { background: var(--red); height: 4px; }
+.pband.stale { opacity: .35; }
+@keyframes pband { to { background-position: 11.3px 0; } }
 .tlabel { position: absolute; top: 2px; font-size: 10px; color: var(--faint); white-space: nowrap; pointer-events: none; }
 
 .lane { position: absolute; left: 0; background: var(--bg-softer); border-radius: 2px; }

@@ -1018,11 +1018,17 @@ def merge(base: dict, ours: dict, theirs: dict) -> tuple[dict, list[str], dict[s
 
 
 def after_change(pid: str) -> None:
-    """Après une modification : rendre les motions nouvelles ou retouchées, refaire l'export."""
+    """Après une modification : rendre les motions nouvelles ou retouchées, refaire l'export, mettre le proxy à jour."""
+    from . import proxy
+
     enqueue_motion_renders(pid)
     try:
         export(pid)
     except Exception:  # noqa: BLE001 - un export raté ne doit pas empêcher d'enregistrer
+        pass
+    try:
+        proxy.ensure(pid)
+    except Exception:  # noqa: BLE001 - l'aperçu exact suivra à la prochaine modification
         pass
 
 
