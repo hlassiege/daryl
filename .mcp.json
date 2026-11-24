@@ -6,6 +6,10 @@
       "headers": {
         "Authorization": "Bearer ${EPIDEMIC_SOUND_API_KEY}"
       }
+    },
+    "writizzy": {
+      "type": "http",
+      "url": "https://mcp.writizzy.com/mcp"
     }
   }
 }
