@@ -171,7 +171,9 @@ def perspective(frames: int, fps: Fraction, focus: float, width: int, height: in
     j = "(in-1)"
     ends = [x for x, keep in ((j, enter), (f"{frames - 1}-{j}", exit)) if keep]
     far = "1" if not ends else ends[0] if len(ends) == 1 else f"min({ends[0]},{ends[1]})"
-    p = "1" if not ends else f"clip({far}*{fps.denominator}/({_num(IN)}*{fps.numerator}),0,1)"
+    # entre parenthèses : sans entrée, `far` est « dernière−(in−1) », et la division ne portait que sur (in−1) (la
+    # vidéo restait posée en carte pendant que le masque de sortie s'agrandissait : des bords étirés)
+    p = "1" if not ends else f"clip(({far})*{fps.denominator}/({_num(IN)}*{fps.numerator}),0,1)"
     e = _expr_box(p, focus, width, height)
     # point de l'image de sortie (X, Y) -> point de la source : (X − vx·W) / s + W/2
     x = lambda X: f"({X}-{e['vx']}*W)/{e['s']}+W/2"
