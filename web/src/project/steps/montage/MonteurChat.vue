@@ -11,6 +11,8 @@ import { tcd, trackLabel, type MontageTask, type Selection, type Shot } from "./
 
 const props = defineProps<{
   task: MontageTask | null; usage: Record<string, number> | null; selection: Selection | null; describe: (s: Selection) => string;
+  /** le texte d'une conversation vide, et les demandes toutes faites (absents : ceux du montage) */
+  empty?: string; chips?: string[];
 }>();
 const emit = defineEmits<{ send: [string, Selection | null, Shot | null]; stop: []; pick: [Selection]; seek: [number] }>();
 
@@ -28,9 +30,9 @@ const messages = computed(() => props.task?.messages ?? []);
 /** Daryl traite la demande, ou elle attend son tour : on ne peut pas y répondre */
 const busy = computed(() => props.task?.status === "queued" || props.task?.status === "running");
 
-const CHIPS = computed(() => (shot.value ? [] : target.value
+const CHIPS = computed(() => (shot.value ? [] : props.chips ?? (target.value
   ? ["motion", "broll", "zooms", "sound"].map((k) => t(`editing.chat.chipsSelection.${k}`))
-  : ["chapters", "music", "zooms"].map((k) => t(`editing.chat.chipsVideo.${k}`))));
+  : ["chapters", "music", "zooms"].map((k) => t(`editing.chat.chipsVideo.${k}`)))));
 
 watch(() => [props.task?.id, messages.value.length, messages.value.at(-1)?.text.length, props.task?.status, props.task?.activity], async () => {
   await nextTick();
@@ -77,7 +79,7 @@ defineExpose({ compose, send, frame });
 <template>
   <div class="chat">
     <div ref="thread" class="thread">
-      <span v-if="!messages.length" class="empty">{{ t("editing.chat.empty") }}</span>
+      <span v-if="!messages.length" class="empty">{{ empty ?? t("editing.chat.empty") }}</span>
       <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
         <img v-if="m.role === 'user' && m.image" class="shot" :src="fileUrl(m.image)" alt="" @click="emit('seek', m.frame!)">
         <span v-if="m.role === 'user' && m.frame != null" class="ref mono" @click="emit('seek', m.frame!)">{{ t("editing.chat.frameRef", { tc: tcd(m.frame) }) }}</span>
@@ -90,7 +92,7 @@ defineExpose({ compose, send, frame });
       <span v-if="task?.error" class="error">{{ task.error }}</span>
     </div>
     <div class="compose">
-      <div class="chips">
+      <div v-if="CHIPS.length" class="chips">
         <button v-for="c in CHIPS" :key="c" class="chip" :disabled="busy" @click="send(c)">{{ c }}</button>
       </div>
       <div v-if="shot" class="ctx">

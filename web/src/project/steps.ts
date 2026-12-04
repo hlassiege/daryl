@@ -20,7 +20,7 @@ export const ALL_STEPS: Step[] = [
   step("transcript", "post", true),
   step("storyboard", "long", true),
   step("montage", "long", true),
-  step("motion", "long", false),
+  step("motion", "long", true),
   step("son", "long", false),
   step("selection", "short", true),
   step("smontage", "short", true),

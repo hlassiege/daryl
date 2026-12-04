@@ -1496,6 +1496,13 @@ def get_montage(pid: str):
     return _montage_view(pid)
 
 
+@router.get("/{pid}/montage/motions/words")
+def montage_motion_words(pid: str):
+    """Ce qui est dit pendant chaque motion (ses mots, et sa phrase d'ancrage), pour l'écran des motions."""
+    _check(pid)
+    return storyboard.motion_words(pid)
+
+
 @router.get("/{pid}/montage/proxy")
 def montage_proxy(pid: str, at: float | None = None):
     """Le proxy du montage (proxy.py) : ses morceaux, prêts ou non. `at` : la tête de lecture, rendue en premier."""

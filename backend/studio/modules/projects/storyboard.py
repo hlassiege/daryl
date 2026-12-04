@@ -435,6 +435,47 @@ def timeline_words(project: dict, timeline: dict) -> list[cues.Word]:
     return out
 
 
+# la phrase d'ancrage d'un motion : au plus tant de mots de contexte avant et après ce qui est dit pendant
+ANCHOR_CONTEXT = 8
+_SENTENCE_END = re.compile(r"[.!?…]\W*$")
+
+
+def motion_words(pid: str) -> dict[str, dict]:
+    """Pour chaque motion de la timeline, ce qui est dit pendant : ses mots [début, fin, texte] (temps de la
+    timeline), et la phrase d'ancrage en trois morceaux (`before`, `during`, `after`), le contexte s'arrêtant
+    aux fins de phrase. `inserted` : le motion passe sur un clip venu d'un autre média (une prise refaite, un
+    extrait), dont les mots ne sont pas dans la transcription de la source."""
+    timeline = montage.load(pid)
+    words = timeline_words(service.load(pid), timeline)
+    ends = [bool(_SENTENCE_END.search(w.text.strip())) for w in words]
+    # les clips d'un autre média dans l'A-roll (pas les pauses, muettes) : [début, fin] sur la timeline
+    inserts, cursor = [], 0.0
+    for c in timeline["aroll"]:
+        if c.get("src") and not c.get("pause"):
+            inserts.append((cursor, cursor + c["out"] - c["in"]))
+        cursor += c["out"] - c["in"]
+    out = {}
+    for m in timeline["motion"]:
+        a, b = m["at"], m["at"] + m["dur"]
+        inside = [i for i, w in enumerate(words) if w.start < b and w.end > a]
+        inserted = any(x < b and y > a for x, y in inserts)
+        if not inside:
+            out[m["id"]] = {"words": [], "before": "", "during": "", "after": "", "inserted": inserted}
+            continue
+        first, last = inside[0], inside[-1]
+        # avant : jusqu'au début de la phrase ; après : jusqu'à sa fin (bornés à ANCHOR_CONTEXT mots)
+        lo = first
+        while lo > 0 and first - lo < ANCHOR_CONTEXT and not ends[lo - 1]:
+            lo -= 1
+        hi = last
+        while hi < len(words) - 1 and hi - last < ANCHOR_CONTEXT and not ends[hi]:
+            hi += 1
+        out[m["id"]] = {"words": [[w.start, w.end, w.text.strip()] for w in words[first:last + 1]],
+                        "before": _says(words, lo, first - 1), "during": _says(words, first, last),
+                        "after": _says(words, last + 1, hi), "inserted": inserted}
+    return out
+
+
 # --- Les plans du script ----------------------------------------------------------------------
 
 # les plans du script qui deviennent des beats, et ceux qui occupent déjà l'écran

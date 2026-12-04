@@ -19,6 +19,7 @@ const SCREENS: Record<string, ReturnType<typeof defineAsyncComponent>> = {
   transcript: defineAsyncComponent(() => import("./steps/SourceStep.vue")),
   storyboard: defineAsyncComponent(() => import("./steps/StoryboardStep.vue")),
   montage: defineAsyncComponent(() => import("./steps/MontageStep.vue")),
+  motion: defineAsyncComponent(() => import("./steps/MotionStep.vue")),
   selection: defineAsyncComponent(() => import("./steps/SelectionStep.vue")),
   smontage: defineAsyncComponent(() => import("./steps/SMontageStep.vue")),
   rendu: defineAsyncComponent(() => import("./steps/RenduStep.vue")),
