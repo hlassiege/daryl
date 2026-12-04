@@ -62,11 +62,11 @@ export function doneCount(p: WithStatus): number {
   return STEPS.filter((s) => ["done", "skip"].includes(state(p, s.id))).length;
 }
 
-/** Couleurs de la barre d'avancement d'un projet, une case par étape. */
+/** Couleurs de la barre d'avancement d'un projet, une case par étape : encre terminée, ocre en cours. */
 export function bars(p: WithStatus): string[] {
   return STEPS.map((s) => {
     const st = state(p, s.id);
-    return st === "done" ? "var(--ink)" : st === "cur" ? "var(--red)" : st === "skip" ? "var(--line-strong)" : "var(--hatch-a)";
+    return st === "done" ? "var(--ink)" : st === "cur" ? "var(--ocher)" : st === "skip" ? "var(--dash)" : "var(--line)";
   });
 }
 

@@ -36,7 +36,7 @@ const active = (task: MontageTask) => task.status === "queued" || task.status ==
 }
 .row + .row { border-top: 1px solid var(--line-soft); }
 .row:hover { background: var(--bg-soft); }
-.row.on { background: var(--bg-soft); border-left-color: var(--red); }
+.row.on { background: var(--bg-soft); border-left-color: var(--ink); }
 .st { grid-area: st; font-size: 10.5px; color: var(--faint); max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .running .st { color: #7C5CE0; }
 .error .st { color: var(--red-ink); }

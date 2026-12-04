@@ -769,7 +769,7 @@ function motionState(id: string) {
 }
 .item span, .chapter span { overflow: hidden; text-overflow: ellipsis; padding: 0 6px; pointer-events: none; }
 .item small { font-size: 9.5px; opacity: .8; padding-right: 6px; pointer-events: none; }
-.item.on, .clip.on, .chapter.on { outline: 2px solid var(--red); outline-offset: -1px; z-index: 2; }
+.item.on, .clip.on, .chapter.on { outline: 2px solid var(--ink); outline-offset: -1px; z-index: 2; }
 
 .chapter { border-left: 2px solid var(--ink-3); color: var(--ink-3); font-weight: 600; background: transparent; border-radius: 0; }
 .ghost {
@@ -778,7 +778,7 @@ function motionState(id: string) {
   color: color-mix(in srgb, var(--c) 70%, #000); cursor: grab; z-index: 1;
 }
 .ghost.off { border-color: var(--line-strong); color: var(--off); background: transparent; }
-.ghost.on { border-style: solid; outline: 2px solid var(--red); outline-offset: -1px; z-index: 2; }
+.ghost.on { border-style: solid; outline: 2px solid var(--ink); outline-offset: -1px; z-index: 2; }
 .ghost .edge:hover { background: color-mix(in srgb, var(--c) 35%, transparent); }
 .ghost span { overflow: hidden; text-overflow: ellipsis; padding: 0 6px; pointer-events: none; }
 .item.text { background: #F4E9C8; color: var(--ink); font-family: "Ink Free", "Segoe Print", cursive; font-size: 12px; border: 1px solid #D8C68E; }
@@ -794,7 +794,7 @@ function motionState(id: string) {
 .item.sfx { background: #D9663B; color: #fff; }
 .clip { background: #2B2C2E; border-right: 1px solid #fff; }
 /* sélectionné, le clip passe au-dessus des vignettes : il ne garde que son contour pour ne pas les masquer */
-.clip.on { background: transparent; }
+.clip.on { background: transparent; box-shadow: inset 0 0 0 3px #fff; }
 /* un clip inséré d'un autre média (extrait, archive) : sans vignettes, avec son nom */
 .clip.ext { background: repeating-linear-gradient(135deg, #8A4FBF 0 8px, #7D45B0 8px 16px); color: #fff; }
 .clip.ext span { overflow: hidden; text-overflow: ellipsis; padding: 0 8px; pointer-events: none; font-weight: 600; }
@@ -816,7 +816,7 @@ function motionState(id: string) {
   font-size: 10.5px; font-weight: 600; white-space: nowrap;
 }
 .fx span { padding: 0 6px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-.fx.on { border-color: var(--red); box-shadow: 0 0 0 1.5px var(--red); }
+.fx.on { border-color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
 .edge { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 3; }
 /* comme dans Filmora : [ rogne le début du clip sous la souris, ] sa fin (entre deux clips collés, on voit lequel) */
 .edge.l {
@@ -828,10 +828,11 @@ function motionState(id: string) {
   cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M8 4H12V20H8M16 12H22M20 10L22 12L20 14' stroke='white' stroke-width='4'/><path d='M8 4H12V20H8M16 12H22M20 10L22 12L20 14' stroke='black' stroke-width='2'/></svg>") 12 12, e-resize;
 }
 .blade .edge { cursor: crosshair; }
-.clip .edge:hover, .item .edge:hover { background: rgba(229, 72, 77, .5); }
+.clip .edge:hover { background: rgba(255, 255, 255, .5); }
+.item .edge:hover { background: rgba(27, 26, 25, .3); }
 
-.range { position: absolute; background: rgba(229, 72, 77, .08); border-left: 1px solid var(--red); border-right: 1px solid var(--red); pointer-events: none; z-index: 2; }
-.range-bar { position: absolute; top: 0; background: rgba(229, 72, 77, .25); pointer-events: none; z-index: 4; }
+.range { position: absolute; background: rgba(27, 26, 25, .08); border-left: 1px solid var(--ink); border-right: 1px solid var(--ink); pointer-events: none; z-index: 2; }
+.range-bar { position: absolute; top: 0; background: rgba(27, 26, 25, .22); pointer-events: none; z-index: 4; }
 .drop { position: absolute; width: 2px; margin-left: -1px; background: #3B82C4; pointer-events: none; z-index: 6; }
 .drop.aroll { width: 3px; background: #8A4FBF; }
 .head { position: absolute; top: 0; width: 1px; margin-left: -0.5px; background: var(--red); pointer-events: none; z-index: 5; }

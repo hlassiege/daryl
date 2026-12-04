@@ -479,7 +479,7 @@ async function ask(f: RoastFinding): Promise<void> {
 .launch { display: flex; flex-direction: column; gap: 8px; max-width: 900px; }
 .launch-row { display: flex; gap: 8px; align-items: center; }
 .note { flex: 1; height: 34px; font-size: 13.5px; }
-.running { font-size: 12px; color: var(--red-ink); }
+.running { font-size: 12px; color: var(--ocher-ink); }
 .empty { padding: 32px; max-width: 640px; line-height: 1.55; }
 
 .skel { display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 1px solid var(--line); border-radius: 4px; max-width: 640px; }

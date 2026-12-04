@@ -238,14 +238,14 @@ function onDrop(e: DragEvent) {
   display: flex; align-items: center; justify-content: center; color: #fff; outline: 2px solid transparent; outline-offset: 1px;
 }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.tile.on .thumb { outline-color: var(--red); }
+.tile.on .thumb { outline-color: var(--ink); }
 .tile.open .thumb { outline-color: #3B82C4; }
 .tile.add .thumb { background: var(--bg-soft); color: var(--muted); font-size: 28px; border: 1px dashed var(--dash); }
 .tile.add:hover .thumb { border-color: var(--ink); color: var(--ink); }
 .thumb.seq { background: repeating-linear-gradient(135deg, #2B3440 0 10px, #323C49 10px 20px); }
 .thumb.pending { background: var(--bg-soft); }
 .seq-icon { font-size: 26px; opacity: .8; }
-.main-badge { position: absolute; top: 5px; left: 5px; font-size: 10.5px; padding: 1px 6px; border-radius: 3px; background: var(--red); color: #fff; }
+.main-badge { position: absolute; top: 5px; left: 5px; font-size: 10.5px; padding: 1px 6px; border-radius: 3px; background: #fff; color: var(--ink); font-weight: 600; }
 .dur {
   position: absolute; left: 5px; bottom: 5px; font-size: 10.5px; padding: 1px 5px; border-radius: 3px;
   background: rgba(0, 0, 0, .65); color: #fff;

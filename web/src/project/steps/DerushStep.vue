@@ -434,7 +434,7 @@ async function validate() {
   height: 38px; padding: 0 12px; border: none; background: transparent; cursor: pointer;
   font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px;
 }
-.tab.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--red); }
+.tab.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
 .tab:hover:not(.on) { color: var(--ink); }
 .hint { font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pane-body { position: relative; flex: 1; min-height: 300px; }
@@ -457,7 +457,7 @@ async function validate() {
 }
 .seq:hover:not(.on) { color: var(--ink); }
 .seq.on { color: var(--ink); font-weight: 600; background: #fff; border-color: var(--line); }
-.seq-main { font-size: 10px; font-weight: 500; padding: 1px 5px; border-radius: 3px; background: var(--red); color: #fff; }
+.seq-main { font-size: 10px; font-weight: 500; padding: 1px 5px; border-radius: 3px; background: var(--ink); color: #fff; }
 .seq-input { width: 140px; height: 22px; font: inherit; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 3px; }
 .seq-add { height: 26px; width: 26px; margin-bottom: 2px; border: 1px dashed var(--dash); border-radius: 3px; background: none; cursor: pointer; color: var(--muted); }
 .seq-add:hover { border-color: var(--ink); color: var(--ink); }

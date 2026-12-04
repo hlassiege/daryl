@@ -124,7 +124,7 @@ defineExpose({ compose });
 .ref.link:hover { border-color: var(--ink); }
 .text { font-size: 13.5px; line-height: 1.5; color: var(--ink-2); white-space: pre-wrap; text-wrap: pretty; }
 .msg.user .text { background: var(--bg-soft); padding: 8px 10px; border-radius: 6px; }
-.changes { font-size: 12px; color: var(--red-ink); }
+.changes { font-size: 12px; color: var(--ink-3); }
 .busy { font-size: 12px; color: var(--faint); }
 .error { font-size: 12.5px; color: var(--red-ink); line-height: 1.45; }
 .compose { border-top: 1px solid var(--line-soft); padding: 10px; display: flex; flex-direction: column; gap: 8px; }

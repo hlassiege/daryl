@@ -1,113 +1,150 @@
 :root {
-  --ink: #18191B;
-  --ink-2: #2B2C2E;
-  --ink-3: #45464A;
-  --muted: #5D5E5A;
-  --muted-2: #7D7E7A;
-  --faint: #8B8C88;
-  --off: #A9AAA6;
-  --off-2: #B5B6B2;
-  --dash: #C4C4BF;
-  --line: #E6E6E2;
-  --line-soft: #EFEFEC;
-  --line-strong: #DCDCD7;
-  --line-input: #CFCFCA;
-  --bg-soft: #F5F5F3;
-  --bg-softer: #FAFAF8;
-  --hover: #ECECE8;
-  --hatch-a: #E3E3DF;
-  --hatch-b: #EEEEEA;
-  --toggle-off: #D2D2CD;
-  --red: #E5484D;
-  --red-ink: #C93A3F;
-  --red-dark: #B8333A;
-  --red-bg: #FDE3E3;
-  --red-bg-soft: #FDECEC;
-  --red-wash: #FFFBFB;
-  --sans: 'IBM Plex Sans', system-ui, sans-serif;
+  /* encre et gris chauds (direction v2) ; les noms historiques sont gardés, seules les valeurs changent */
+  --ink: #1B1A19;
+  --ink-2: #24231F;
+  --ink-3: #3A3835;
+  --muted: #55524D;
+  --muted-2: #6E6A64;
+  --faint: #8A867F;
+  --off: #A29E97;
+  --off-2: #BDB8B0;
+  --dash: #C9C4BB;
+  --line: #E6E3DD;
+  --line-soft: #F1EFEB;
+  --line-strong: #DDD9D2;
+  --line-input: #D6D2CA;
+  --bg-soft: #F7F6F3;
+  --bg-softer: #FAF9F7;
+  --hover: #F1EFEB;
+  --hatch-a: #EFECE7;
+  --hatch-b: #F5F3EF;
+  --toggle-off: #D6D2CA;
+
+  /* le fond beige de l'application, autour de la carte blanche du contenu */
+  --bg-app: #EFEDE9;
+  --side-hover: #E6E3DD;
+  --side-line: #DEDAD3;
+  --card-line: #E3E0DA;
+
+  /* états : vert = terminé, ocre = en cours */
+  --ok: #2F6B4F;
+  --ok-bg: #E3EEE7;
+  --ocher: #B7791F;
+  --ocher-bg: #FBEFC4;
+  --ocher-ink: #5C4407;
+  /* accent éditorial (prochaine sortie, mise en avant ponctuelle) */
+  --accent: #C2410C;
+
+  /* le rouge n'est plus la couleur de la marque : erreurs, suppressions, enregistrement, tête de lecture */
+  --red: #D93A2B;
+  --red-ink: #B83227;
+  --red-dark: #9C2A20;
+  --red-bg: #FBE4E0;
+  --red-bg-soft: #FCEDEA;
+  --red-wash: #FFFAF9;
+
+  --sans: 'Instrument Sans', system-ui, sans-serif;
+  /* la mono ne porte que des données (timecodes, tailles, compteurs) */
   --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body, #app { margin: 0; height: 100%; }
-body { background: #fff; -webkit-font-smoothing: antialiased; overflow: hidden; }
+body { background: var(--bg-app); -webkit-font-smoothing: antialiased; overflow: hidden; }
 
 /* --- interface des projets (.app) ---------------------------------------- */
 .app { font-family: var(--sans); color: var(--ink); font-size: 14px; }
-.app a { color: var(--red-ink); text-decoration: none; }
-.app a:hover { color: var(--red); text-decoration: underline; }
+/* liens dans le texte : encre soulignée ; les liens qui sont des boutons ou des cartes n'ont pas de soulignement */
+.app a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--dash); text-underline-offset: 2px; }
+.app a:hover { color: #000; text-decoration-color: currentColor; }
+.app a.btn, .app a.btn:hover { text-decoration: none; }
 .app button, .app input, .app textarea, .app select { font-family: inherit; color: var(--ink); }
 .app input:focus, .app textarea:focus { outline: 2px solid var(--ink); outline-offset: -1px; }
 
 .mono { font-family: var(--mono); }
-.eyebrow {
-  font-family: var(--mono); font-size: 11px; color: var(--faint);
-  text-transform: uppercase; letter-spacing: 0.05em;
-}
+/* petit libellé de section : casse normale, gris (plus de mono en capitales) */
+.eyebrow { font-size: 12px; color: var(--muted-2); font-weight: 400; }
 .muted { color: var(--muted); }
 .faint { color: var(--faint); }
 
-/* boutons : blanc bordé par défaut, .dark / .red pleins */
+/*
+ * boutons : blanc bordé par défaut, .dark plein à l'encre (l'action principale).
+ * .red désignait l'action principale quand le rouge était la couleur de la marque : il est désormais rendu
+ * à l'encre, comme .dark ; .danger (rouge plein) est réservé à ce qui détruit.
+ */
 .btn {
-  height: 32px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 4px;
-  background: #fff; font-size: 13px; cursor: pointer; white-space: nowrap;
+  height: 34px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: #fff; font-size: 13.5px; font-weight: 500; color: var(--ink); cursor: pointer; white-space: nowrap;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 }
-.btn:hover:not(:disabled) { border-color: var(--faint); }
-.btn.dark { background: var(--ink); border-color: var(--ink); color: #fff; }
-.btn.red { background: var(--red); border-color: var(--red); color: #fff; }
-.btn.dark:hover:not(:disabled), .btn.red:hover:not(:disabled) { filter: brightness(1.12); }
-.btn:disabled { cursor: not-allowed; }
-.btn.dark:disabled, .btn.red:disabled { background: var(--dash); border-color: var(--dash); }
-.btn.sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
-.btn.md { height: 36px; padding: 0 14px; font-size: 13.5px; }
-.btn.lg { height: 40px; padding: 0 18px; font-size: 14px; }
-.btn.xl { height: 42px; padding: 0 22px; font-size: 14.5px; font-weight: 500; }
+.btn:hover:not(:disabled) { border-color: var(--off); }
+.btn.dark, .btn.red { background: var(--ink); border-color: var(--ink); color: #fff; }
+.btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+.btn.dark:hover:not(:disabled), .btn.red:hover:not(:disabled) { background: #000; border-color: #000; }
+.btn.danger:hover:not(:disabled) { filter: brightness(1.08); }
+.btn:disabled { cursor: not-allowed; color: var(--off); }
+.btn.dark:disabled, .btn.red:disabled, .btn.danger:disabled { background: var(--line-strong); border-color: var(--line-strong); color: #fff; }
+.btn.sm { height: 28px; padding: 0 10px; font-size: 12.5px; border-radius: 7px; }
+.btn.md { height: 36px; padding: 0 14px; font-size: 14px; }
+.btn.lg { height: 40px; padding: 0 16px; font-size: 14px; border-radius: 9px; }
+.btn.xl { height: 44px; padding: 0 20px; font-size: 14.5px; border-radius: 9px; }
 .btn.dashed { border-style: dashed; border-color: var(--dash); color: var(--muted); }
 .link-btn {
   border: none; background: none; padding: 0; font-size: 13px; color: var(--muted);
-  text-decoration: underline; cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--dash); text-underline-offset: 2px; cursor: pointer;
 }
-.link-btn:hover { color: var(--ink); }
+.link-btn:hover { color: var(--ink); text-decoration-color: currentColor; }
 .x-btn { border: none; background: none; padding: 0 2px; font-size: 15px; line-height: 1; color: var(--faint); cursor: pointer; }
 .x-btn:hover { color: var(--ink); }
 
 .input, .textarea {
-  border: 1px solid var(--line-input); border-radius: 4px; background: #fff;
+  border: 1px solid var(--line-strong); border-radius: 9px; background: #fff;
   font-size: 14px; min-width: 0;
 }
-.input { height: 38px; padding: 0 12px; }
+.input { height: 40px; padding: 0 12px; }
 .textarea { padding: 10px 12px; line-height: 1.55; resize: vertical; }
-.input.soft, .textarea.soft { border-color: var(--line-strong); }
+.input::placeholder, .textarea::placeholder { color: var(--faint); }
+.input.soft, .textarea.soft { border-color: var(--line); }
+
+/* pastille d'état d'une étape (en-tête d'étape, vue d'ensemble) */
+.state-chip {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--line-soft); color: var(--muted-2);
+}
+.state-chip.cur { background: var(--ocher-bg); color: var(--ocher-ink); }
+.state-chip.done { background: var(--ok-bg); color: var(--ok); }
+.state-chip.skip { background: transparent; color: var(--faint); box-shadow: inset 0 0 0 1px var(--line-strong); }
 
 /* hachures : emplacement d'une image ou d'une vidéo */
-.hatch { background: repeating-linear-gradient(135deg, var(--hatch-a) 0 1px, var(--hatch-b) 1px 7px); }
-.hatch-dark { background: repeating-linear-gradient(135deg, #2A2B2E 0 1px, #202124 1px 8px); }
+.hatch { background: repeating-linear-gradient(135deg, var(--hatch-b) 0 8px, var(--hatch-a) 8px 16px); }
+.hatch-dark { background: repeating-linear-gradient(135deg, #2A2A2A 0 8px, #222 8px 16px); }
 
 .dashed-box {
-  border: 1px dashed var(--dash); border-radius: 4px; padding: 28px 20px;
-  font-size: 14px; color: var(--muted); line-height: 1.5; text-align: center;
+  border: 1px dashed var(--dash); border-radius: 10px; padding: 28px 20px;
+  font-size: 14px; color: var(--muted-2); line-height: 1.5; text-align: center;
 }
 .drop-zone {
-  border: 1px dashed var(--dash); border-radius: 4px; padding: 20px; text-align: center;
+  border: 1px dashed var(--dash); border-radius: 10px; padding: 20px; text-align: center;
   font-size: 13px; color: var(--muted-2); cursor: pointer;
 }
 .drop-zone:hover, .drop-zone.over { border-color: var(--ink); background: var(--bg-softer); color: var(--ink); }
 
 /* barre d'avancement fine */
-.progress { height: 3px; background: var(--line); }
+.progress { height: 4px; border-radius: 2px; overflow: hidden; background: var(--line); }
 .progress > div { height: 100%; background: var(--ink); transition: width .3s; }
-.progress.red > div { background: var(--red); }
+/* .red : une tâche en cours (ocre, comme les étapes en cours) */
+.progress.red > div { background: var(--ocher); }
 
 /* onglets soulignés */
-.tabs { display: flex; flex-wrap: wrap; gap: 22px; font-size: 13.5px; border-bottom: 1px solid var(--line); }
+.tabs { display: flex; flex-wrap: wrap; gap: 22px; font-size: 14px; border-bottom: 1px solid var(--line); }
 .tabs > button {
-  border: none; background: none; padding: 0 0 9px; margin-bottom: -1px; cursor: pointer;
-  border-bottom: 2px solid transparent; color: var(--muted); font-size: 13.5px;
+  border: none; background: none; padding: 0 0 10px; margin-bottom: -1px; cursor: pointer;
+  border-bottom: 2px solid transparent; color: var(--muted-2); font-size: 14px; font-weight: 500;
   display: flex; gap: 6px; align-items: baseline;
 }
+.tabs > button:hover { color: var(--ink); }
 .tabs > button.on { border-bottom-color: var(--ink); color: var(--ink); font-weight: 600; }
-.tabs .n { font-family: var(--mono); font-size: 11px; color: var(--faint); font-weight: 400; }
+.tabs .n { font-size: 12px; color: var(--faint); font-weight: 400; font-variant-numeric: tabular-nums; }
 
 .scroll { overflow: auto; min-height: 0; }
 .spacer { flex: 1; }

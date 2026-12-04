@@ -190,7 +190,7 @@ const qualityModel = computed({ get: () => quality.value, set: setQuality });
 .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .meta { font-size: 12px; color: var(--muted); }
 .track { height: 4px; background: var(--line-soft); }
-.track > div { height: 4px; background: var(--red); transition: width .4s; }
+.track > div { height: 4px; background: var(--ocher); transition: width .4s; }
 .track > div.done { background: var(--ink); }
 .status { font-size: 12px; text-align: right; }
 .status.red { color: var(--red-ink); }

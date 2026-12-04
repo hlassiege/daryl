@@ -110,7 +110,7 @@ video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cov
   background: rgba(24, 25, 27, .85); border: 1px dashed var(--faint); border-radius: 4px; padding: 12px 14px;
   pointer-events: none;
 }
-.pending .kind { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--red); }
+.pending .kind { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--ocher); }
 .pending .what { font-size: 14px; font-weight: 600; color: #fff; }
 .pending .state { font-size: 12px; color: var(--off); }
 .pbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .2); pointer-events: none; }

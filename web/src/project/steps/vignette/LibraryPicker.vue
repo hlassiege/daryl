@@ -154,10 +154,10 @@ async function onDrop(e: DragEvent) {
 }
 /* hors du flux : une capture très haute ne doit pas agrandir sa cellule et déborder sur la ligne suivante */
 .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
-.cell.on { outline: 2px solid var(--red); }
+.cell.on { outline: 2px solid var(--ink); }
 .cell .n {
   position: absolute; top: 6px; right: 6px; min-width: 20px; height: 20px; border-radius: 10px; padding: 0 5px;
-  background: var(--red); color: #fff; font-family: var(--mono); font-size: 11px; line-height: 20px;
+  background: var(--ink); color: #fff; font-family: var(--mono); font-size: 11px; line-height: 20px;
 }
 .nothing { grid-column: 1 / -1; padding: 10px 0; font-size: 13.5px; color: var(--faint); }
 .pager { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 12px; color: var(--muted); }

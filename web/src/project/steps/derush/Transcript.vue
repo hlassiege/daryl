@@ -152,7 +152,7 @@ function cutLine(l: Line) {
   padding: 12px 12px 5px; border-bottom: 1px solid var(--line);
 }
 .line { display: flex; gap: 10px; padding: 6px 10px; border-left: 2px solid transparent; }
-.line.on { border-left-color: var(--red); background: var(--bg-softer); }
+.line.on { border-left-color: var(--ink); background: var(--bg-softer); }
 .gutter { width: 42px; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding-top: 5px; }
 .tc { font-family: var(--mono); font-size: 11.5px; color: var(--faint); cursor: pointer; }
 .tc:hover { color: var(--ink); }
@@ -176,6 +176,6 @@ function cutLine(l: Line) {
   background: #FBF1DC; cursor: pointer;
 }
 .w.voice::before { content: "♪ "; }
-.w.sel { background: var(--red-bg); }
+.w.sel { background: var(--line-strong); }
 .w.now { box-shadow: inset 0 -2px 0 var(--red); }
 </style>

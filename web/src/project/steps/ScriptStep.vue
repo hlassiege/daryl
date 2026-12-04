@@ -482,7 +482,7 @@ function setNote(i: number, n: string): void {
   text-transform: uppercase; color: var(--faint); cursor: pointer; border-bottom: 2px solid transparent;
 }
 .side-tabs button.on { color: var(--ink); border-bottom-color: var(--ink); }
-.side-tabs .dot { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 3px; background: var(--red); vertical-align: 1px; }
+.side-tabs .dot { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 3px; background: var(--ink); vertical-align: 1px; }
 .side-tabs .n { margin-left: 5px; font-size: 10px; color: var(--off); }
 
 /* résumé des plans sous le texte */
@@ -529,7 +529,7 @@ function setNote(i: number, n: string): void {
 .drafts { display: flex; align-items: center; gap: 6px; padding-right: 8px; border-right: 1px solid var(--line); }
 .drafts .select { height: 30px; font-size: 12.5px; }
 .hint { flex: 1 1 200px; min-width: 0; }
-.writing { flex: 1 1 200px; min-width: 0; font-size: 12px; color: var(--red-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.writing { flex: 1 1 200px; min-width: 0; font-size: 12px; color: var(--ocher-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-scroll { flex: 1; min-height: 0; overflow-y: auto; background: var(--bg-softer); border: 1px solid var(--line); border-radius: 6px; }
 .sheet { max-width: 900px; min-height: 100%; margin: 0 auto; background: #fff; border-left: 1px solid var(--line-soft); border-right: 1px solid var(--line-soft); }
 

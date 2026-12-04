@@ -416,7 +416,7 @@ const shortName = (n: string) => n.replace(/\.[^.]+$/, "");
   border: 1px solid rgba(255, 255, 255, .9); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25);
 }
 .clip.nested { background: repeating-linear-gradient(135deg, #2B3440 0 10px, #323C49 10px 20px); }
-.clip.on { box-shadow: inset 0 0 0 2px var(--red), 0 0 0 1px var(--red); z-index: 3; }
+.clip.on { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--ink); z-index: 3; }
 .clip.moving { opacity: .75; cursor: grabbing; z-index: 6; box-shadow: 0 6px 16px rgba(0, 0, 0, .25); }
 .name {
   position: absolute; left: 6px; right: 6px; top: 3px; font-family: var(--mono); font-size: 10.5px; color: #fff;
@@ -437,7 +437,7 @@ const shortName = (n: string) => n.replace(/\.[^.]+$/, "");
   right: 0;
   cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M8 4H12V20H8M16 12H22M20 10L22 12L20 14' stroke='white' stroke-width='4'/><path d='M8 4H12V20H8M16 12H22M20 10L22 12L20 14' stroke='black' stroke-width='2'/></svg>") 12 12, e-resize;
 }
-.edge:hover { background: rgba(229, 72, 77, .55); }
+.edge:hover { background: rgba(255, 255, 255, .55); }
 .blade .edge { display: none; }
 .drop-at { position: absolute; width: 3px; margin-left: -1.5px; background: #3B82C4; border-radius: 2px; z-index: 7; pointer-events: none; }
 
@@ -447,8 +447,8 @@ const shortName = (n: string) => n.replace(/\.[^.]+$/, "");
 .ghost.grow { background: rgba(62, 158, 110, .25); border-color: #3E9E6E; }
 .ghost-tip { position: absolute; z-index: 7; font-size: 10.5px; background: var(--ink); color: #fff; padding: 1px 5px; border-radius: 3px; pointer-events: none; white-space: nowrap; }
 
-.range { position: absolute; background: rgba(229, 72, 77, .12); border-left: 1px solid var(--red); border-right: 1px solid var(--red); pointer-events: none; z-index: 4; }
-.range-bar { position: absolute; top: 0; background: rgba(229, 72, 77, .25); pointer-events: none; z-index: 4; }
+.range { position: absolute; background: rgba(27, 26, 25, .08); border-left: 1px solid var(--ink); border-right: 1px solid var(--ink); pointer-events: none; z-index: 4; }
+.range-bar { position: absolute; top: 0; background: rgba(27, 26, 25, .22); pointer-events: none; z-index: 4; }
 .head { position: absolute; top: 0; width: 1px; margin-left: -0.5px; background: var(--red); pointer-events: none; z-index: 8; }
 .head i { position: absolute; top: 0; left: -5px; width: 11px; height: 10px; background: var(--red); clip-path: polygon(0 0, 100% 0, 50% 100%); }
 </style>

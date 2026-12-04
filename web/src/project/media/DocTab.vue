@@ -142,7 +142,7 @@ const thumb = (rel: string) => `/api/projects/${project.value.id}/files/${rel.sp
 .link-btn { font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
 .manage { font-size: 12.5px; color: var(--muted) !important; }
 .cap-btn { position: relative; overflow: hidden; }
-.cap-progress { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--red); transition: width .3s; }
+.cap-progress { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--ocher); transition: width .3s; }
 .activity { font-size: 11.5px; margin-top: -6px; }
 .list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 4px; }
 .row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 130px 110px 96px; gap: 14px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line-soft); }

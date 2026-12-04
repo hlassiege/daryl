@@ -509,7 +509,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKey));
   height: 38px; padding: 0 12px; border: none; background: transparent; cursor: pointer;
   font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px;
 }
-.tab.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--red); display: inline-flex; align-items: center; }
+.tab.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); display: inline-flex; align-items: center; }
 .tab:hover:not(.on) { color: var(--ink); }
 .tabs .new { font-size: 12px; }
 .tasks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -518,7 +518,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKey));
 .task.running { border-color: #7C5CE0; background: #F6F3FE; }
 .task.error { border-color: var(--red-bg); color: var(--red-ink); }
 .task-tc { border: none; background: none; padding: 0; font-size: 11px; color: var(--ink-2); cursor: pointer; }
-.task-tc:hover { color: var(--red-ink); }
+.task-tc:hover { color: var(--ink); text-decoration: underline; }
 .task-st { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .task .link-btn { font-size: 11.5px; }
 .keys { margin: 0; font-size: 10.5px; color: var(--off); line-height: 1.6; }

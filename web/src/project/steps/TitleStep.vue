@@ -201,7 +201,7 @@ const letter = (i: number) => String.fromCharCode(65 + i);
 .slots { display: flex; flex-direction: column; gap: 8px; }
 .slot {
   display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 12px;
-  border: 1.5px solid var(--red); background: #fff; border-radius: 4px;
+  border: 1.5px solid var(--ink); background: #fff; border-radius: 4px;
 }
 .slot.empty { border: 1px dashed var(--dash); background: transparent; }
 .letter { font-family: var(--mono); font-size: 12px; color: var(--faint); width: 14px; flex-shrink: 0; }
@@ -244,7 +244,7 @@ const letter = (i: number) => String.fromCharCode(65 + i);
 .row:hover { background: var(--bg-soft); }
 .row .t-input { font-size: 14px; font-weight: 500; }
 .row.top .t-input { font-weight: 600; }
-.star { font-size: 12px; color: var(--red); flex-shrink: 0; }
+.star { font-size: 12px; color: var(--accent); flex-shrink: 0; }
 .row-more { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0 12px 8px 30px; }
 .tag { font-family: var(--mono); font-size: 10.5px; padding: 2px 6px; border-radius: 3px; background: var(--line-soft); color: var(--muted); }
 .why { font-size: 12.5px; color: var(--muted); line-height: 1.45; text-wrap: pretty; }
@@ -257,7 +257,7 @@ const letter = (i: number) => String.fromCharCode(65 + i);
 .icon:disabled { color: var(--off-2); cursor: default; }
 .chevron { width: 22px; transition: transform .15s; }
 .chevron.open { transform: rotate(90deg); }
-.keep:hover:not(:disabled) { background: var(--red); color: #fff; }
+.keep:hover:not(:disabled) { background: var(--ink); color: #fff; }
 .btn.h30 { height: 30px; }
 
 .skel {

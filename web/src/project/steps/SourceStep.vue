@@ -290,8 +290,8 @@ a.btn.tool, a.btn.tool:hover { color: var(--ink); text-decoration: none; }
 .lines { position: relative; height: 400px; overflow-y: auto; display: flex; flex-direction: column; padding-right: 8px; }
 .line { display: flex; gap: 14px; padding: 10px; border-left: 2px solid transparent; cursor: pointer; }
 .line:hover { background: var(--bg-softer); }
-.line.on { border-left-color: var(--red); background: var(--bg-softer); }
-.line.hit { background: var(--red-bg-soft); }
+.line.on { border-left-color: var(--ink); background: var(--bg-softer); }
+.line.hit { background: var(--ocher-bg); }
 .tc { width: 42px; flex-shrink: 0; font-family: var(--mono); font-size: 11.5px; color: var(--faint); padding-top: 3px; }
 .text { flex: 1; font-size: 15px; line-height: 1.65; color: var(--ink-2); text-wrap: pretty; }
 .line.dim .text { color: var(--off); }

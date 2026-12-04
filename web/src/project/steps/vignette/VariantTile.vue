@@ -50,8 +50,8 @@ const { t } = useI18n();
   font-family: var(--mono); font-size: 11px; padding: 3px 7px; border-radius: 3px;
   background: rgba(255, 255, 255, .92); color: var(--muted);
 }
-.badge.ab { background: var(--red); color: #fff; font-weight: 700; }
-.badge.dark { background: var(--ink); color: #fff; }
+.badge.ab { background: var(--ink); color: #fff; font-weight: 700; }
+.badge.dark { background: var(--ocher-bg); color: var(--ocher-ink); }
 .editing {
   position: absolute; right: 8px; bottom: 8px; font-size: 11px; padding: 3px 7px; border-radius: 3px;
   background: var(--ink); color: #fff;

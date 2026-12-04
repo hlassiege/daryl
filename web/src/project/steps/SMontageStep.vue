@@ -503,6 +503,6 @@ function seekAt(e: MouseEvent) {
   position: absolute; top: 0; bottom: 0; background: var(--line-soft); border-right: 1px solid #fff; font-size: 10px;
   color: var(--ink-2); padding: 0 4px; display: flex; align-items: center; overflow: hidden; white-space: nowrap;
 }
-.sub.on { background: var(--red-bg); }
+.sub.on { background: var(--dash); color: var(--ink); }
 .head { position: absolute; top: 16px; bottom: 0; width: 2px; margin-left: -1px; background: var(--red); pointer-events: none; }
 </style>

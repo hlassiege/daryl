@@ -1,14 +1,16 @@
 <script setup lang="ts">
-/** Vue d'ensemble d'un projet : avancement, toutes les étapes, place occupée sur le disque, suppression. */
-import { computed, ref, watch } from "vue";
+/** Vue d'ensemble d'un projet : son nom (renommable), avancement, toutes les étapes, place occupée sur le disque, suppression. */
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
+import NavIcon from "../components/NavIcon.vue";
 import { api } from "../lib/api";
 import { bytes } from "../lib/format";
 import { toast } from "../lib/toast";
 import { stepGroups } from "./nav";
 import { bars, doneCount, firstCur, stepById, STEPS } from "./steps";
-import { open, removeProject, store } from "./store";
+import StepIcon from "./StepIcon.vue";
+import { open, removeProject, store, update } from "./store";
 import type { ProjectStorage, UnusedStorage } from "./types";
 
 const { t, locale } = useI18n();
@@ -40,10 +42,25 @@ watch([project, locale], ([p]) => {
   if (p) document.title = `${p.title} · Daryl`;
 }, { immediate: true });
 
-const CHIP = computed(() => ({
-  done: [t("project.state.done"), "var(--ink)", "#fff"], cur: [t("project.state.cur"), "var(--red-bg)", "var(--red-dark)"],
-  skip: [t("project.state.skip"), "transparent", "var(--faint)"], todo: [t("project.state.todo"), "var(--line-soft)", "var(--muted-2)"],
-}));
+// renommage sur place : Entrée ou clic ailleurs enregistre, Échap annule
+const renaming = ref(false);
+const draft = ref("");
+const titleInput = ref<HTMLInputElement>();
+
+async function startRename() {
+  if (!project.value) return;
+  draft.value = project.value.title;
+  renaming.value = true;
+  await nextTick();
+  titleInput.value?.select();
+}
+
+function endRename(save: boolean) {
+  if (!renaming.value) return;
+  renaming.value = false;
+  const name = draft.value.trim();
+  if (save && name && name !== project.value?.title) update({ title: name });
+}
 
 const groups = computed(() => (project.value ? stepGroups(project.value).map((g) => ({
   ...g,
@@ -56,9 +73,9 @@ const created = computed(() => (project.value
   ? new Date(project.value.created_at * 1000).toLocaleDateString(locale.value, { day: "numeric", month: "long", year: "numeric" })
   : ""));
 
-/** gris du plus foncé au plus clair ; le rouge pour ce qui se régénère (scripts, montage, cache) */
+/** gris du plus foncé au plus clair ; un ocre clair pour ce qui se régénère (scripts, montage, cache) */
 const COLORS: Record<string, string> = {
-  rushes: "var(--ink)", source: "var(--ink-3)", derush: "var(--muted-2)", renders: "var(--off)", media: "var(--dash)", other: "var(--red)",
+  rushes: "var(--ink)", source: "var(--ink-3)", derush: "var(--muted-2)", renders: "var(--off)", media: "var(--dash)", other: "color-mix(in srgb, var(--ocher) 55%, #fff)",
 };
 const categories = computed(() => {
   const s = storage.value;
@@ -110,7 +127,16 @@ async function remove() {
       <div class="head">
         <div class="titles">
           <span class="eyebrow">{{ t("overview.meta", { date: created }) }}</span>
-          <span class="h1">{{ project.title }}</span>
+          <input
+            v-if="renaming" ref="titleInput" v-model="draft" class="h1 rename" :aria-label="t('nav.renameProject')"
+            @keydown.enter.prevent="endRename(true)" @keydown.esc.prevent="endRename(false)" @blur="endRename(true)"
+          >
+          <div v-else class="title-row">
+            <span class="h1" @dblclick="startRename">{{ project.title }}</span>
+            <button class="rename-btn" :title="t('nav.renameProject')" :aria-label="t('nav.renameProject')" @click="startRename">
+              <NavIcon name="edit" :size="16" />
+            </button>
+          </div>
           <span v-if="project.brief.idea" class="idea">{{ project.brief.idea }}</span>
         </div>
         <div class="actions">
@@ -136,9 +162,9 @@ async function remove() {
             <div v-for="g in groups" :key="g.g" class="group" :class="{ cur: g.cur }">
               <div class="group-head"><span class="label">{{ g.label }}</span><span class="mono">{{ g.count }}</span></div>
               <RouterLink v-for="s in g.items" :key="s.id" :to="`/p/${project.id}/${s.id}`" class="step" :class="{ todo: s.state === 'todo' }">
-                <span class="dot" :style="{ background: s.dot[0], border: s.dot[1] }" />
+                <StepIcon :state="s.state" />
                 <span class="names"><span class="name">{{ s.label }}</span><span v-if="s.sub" class="sub">{{ s.sub }}</span></span>
-                <span class="chip" :style="{ background: CHIP[s.state][1], color: CHIP[s.state][2] }">{{ CHIP[s.state][0] }}</span>
+                <span class="state-chip" :class="s.state">{{ t(`project.state.${s.state}`) }}</span>
               </RouterLink>
             </div>
           </div>
@@ -211,6 +237,17 @@ async function remove() {
 .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .titles { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; text-wrap: pretty; }
+.title-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rename-btn {
+  width: 30px; height: 30px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: 7px; background: transparent; color: var(--faint); cursor: pointer; opacity: 0;
+}
+.title-row:hover .rename-btn, .rename-btn:focus-visible { opacity: 1; }
+.rename-btn:hover { background: var(--bg-soft); color: var(--ink); }
+.rename {
+  width: min(640px, 100%); margin: -4px 0 -4px -9px; padding: 2px 8px; font-family: inherit; color: var(--ink);
+  border: 1px solid var(--ink); border-radius: 8px; background: #fff; outline: none !important;
+}
 .idea { font-size: 14px; color: var(--muted); max-width: 640px; line-height: 1.5; text-wrap: pretty; }
 .actions { display: flex; gap: 8px; }
 .actions .btn { text-decoration: none !important; color: var(--ink) !important; display: inline-flex; align-items: center; }
@@ -229,16 +266,14 @@ section { display: flex; flex-direction: column; gap: 12px; }
 .group-head .label { font-size: 13.5px; font-weight: 600; }
 .group-head .mono { font-size: 11px; color: var(--faint); }
 .step {
-  display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 34px;
+  display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 34px;
   padding: 4px 8px; border-radius: 3px; color: var(--ink-2) !important; text-decoration: none !important;
 }
 .step:hover { background: var(--bg-soft); }
-.step .dot { width: 10px; height: 10px; border-radius: 5px; }
 .names { display: flex; flex-direction: column; min-width: 0; }
 .name { font-size: 13.5px; }
 .step.todo .name { color: var(--muted-2); }
 .sub { font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
-.chip { font-family: var(--mono); font-size: 10.5px; padding: 2px 6px; border-radius: 3px; }
 .side { flex: 0 1 360px; min-width: 300px; display: flex; flex-direction: column; gap: 28px; }
 .total { display: flex; align-items: baseline; gap: 10px; }
 .big { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }

@@ -581,7 +581,7 @@ textarea { padding: 8px 10px; resize: vertical; line-height: 1.5; }
 .block.off { background: var(--toggle-off); }
 .block.done { background: var(--ink); }
 .block.warn:not(.off) { box-shadow: inset 0 -3px 0 var(--red); }
-.block.cur { outline: 2px solid var(--red); outline-offset: 1px; z-index: 1; }
+.block.cur { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1; }
 .head-line { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--red); pointer-events: none; }
 
 /* corps : beats, aperçu */
@@ -605,13 +605,13 @@ textarea { padding: 8px 10px; resize: vertical; line-height: 1.5; }
 .beat.done { border-left-color: var(--ink); }
 .beat.off { border-left-color: var(--line-strong); background: var(--bg-softer); }
 .beat.off .what, .beat.off .how { opacity: .5; }
-.beat.cur { box-shadow: 0 0 0 2px var(--red); }
+.beat.cur { box-shadow: 0 0 0 2px var(--ink); }
 .when { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .check input { width: 16px; height: 16px; margin: 0; }
 .n { font-size: 12px; color: var(--faint); }
 .tc { border: none; background: transparent; padding: 0; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; }
-.tc:hover { color: var(--red-ink); }
+.tc:hover { text-decoration: underline; }
 .dur { font-size: 12px; color: var(--muted); }
 .origin, .composed { font-size: 11px; padding: 1px 7px; border-radius: 3px; white-space: nowrap; }
 .origin.script { background: var(--ink); color: #fff; }

@@ -181,7 +181,7 @@ const letter = (i: number) => String.fromCharCode(65 + i);
   display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 4px;
   border: 1px solid var(--line); background: #fff; transition: opacity .2s;
 }
-.angle.on { border: 1.5px solid var(--red); background: var(--red-wash); }
+.angle.on { border: 1.5px solid var(--ink); background: var(--bg-softer); }
 .angle.busy { opacity: .55; }
 .angle-main { display: flex; gap: 16px; align-items: flex-start; }
 .letter { font-family: var(--mono); font-size: 12px; color: var(--faint); width: 20px; padding-top: 3px; }
@@ -198,7 +198,7 @@ const letter = (i: number) => String.fromCharCode(65 + i);
   background: var(--line-soft); color: var(--ink);
 }
 .pick:hover { background: var(--hover); }
-.angle.on .pick { background: var(--red); color: #fff; }
+.angle.on .pick { background: var(--ink); color: #fff; }
 .rewriting { align-self: center; font-size: 11px; color: var(--faint); }
 .cmt { display: flex; flex-direction: column; gap: 8px; padding-left: 36px; }
 .cmt textarea { min-height: 64px; font-size: 13.5px; border-radius: 3px; }

@@ -625,18 +625,18 @@ const big = computed(() => feed.value === "desktop");
   font-size: 12.5px; color: var(--muted); cursor: pointer;
 }
 .model.on { border-color: var(--ink); background: var(--ink); color: #fff; }
-.hint { font-size: 12.5px; color: var(--red-dark); }
+.hint { font-size: 12.5px; color: var(--ocher-ink); }
 .error { font-size: 12.5px; color: var(--red-dark); }
 
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
 .shot { position: relative; aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden; }
 .shot img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; display: block; }
-.shot.on { outline: 2px solid var(--red); outline-offset: 2px; }
+.shot.on { outline: 2px solid var(--ink); outline-offset: 2px; }
 .shot-model, .shot-kept, .shot-pick {
   position: absolute; bottom: 6px; font-size: 11px; padding: 3px 7px; border-radius: 3px; border: none;
 }
 .shot-model { left: 6px; background: rgba(24, 25, 27, .7); color: #fff; pointer-events: none; }
-.shot-kept { right: 6px; background: var(--red); color: #fff; font-weight: 600; }
+.shot-kept { right: 6px; background: var(--ink); color: #fff; font-weight: 600; }
 .shot-pick { right: 6px; background: #fff; color: var(--ink); cursor: pointer; opacity: 0; transition: opacity .12s; }
 .shot:hover .shot-pick { opacity: 1; }
 .ghost { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 12px 14px; }
@@ -644,7 +644,7 @@ const big = computed(() => feed.value === "desktop");
 .ghost-text { font-size: 12px; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .ghost.failed { border: 1px solid var(--red); background: #fff; }
 .ghost.failed .ghost-text { color: var(--red-dark); }
-.kept { font-size: 12px; font-weight: 600; color: var(--red); }
+.kept { font-size: 12px; font-weight: 600; color: var(--ink); }
 
 .backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(24, 25, 27, .7); }
 .lightbox {

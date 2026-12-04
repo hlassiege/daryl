@@ -1,15 +1,12 @@
-/** Ce que la barre du haut et la vue d'ensemble affichent de chaque étape. */
+/** Ce que la barre latérale et la vue d'ensemble affichent de chaque étape. */
 import { locale, t } from "../i18n";
 import { PHASES, STEPS, type Phase, type Step } from "./steps";
-import type { Project, StepState } from "./types";
+import type { Project, ProjectSummary, StepState } from "./types";
 
-/** Pastille d'une étape : [fond, bordure]. */
-export const DOT: Record<StepState, [string, string]> = {
-  skip: ["#fff", "1px dashed var(--dash)"],
-  done: ["var(--ink)", "1px solid var(--ink)"],
-  cur: ["#fff", "3px solid var(--red)"],
-  todo: ["#fff", "1px solid var(--dash)"],
-};
+/** L'image d'un projet : la vignette de la première variante qui en a une (null : aucune). */
+export function coverUrl(p: Pick<ProjectSummary, "id" | "thumb">): string | null {
+  return p.thumb ? `/api/projects/${p.id}/files/${p.thumb.split("/").map(encodeURIComponent).join("/")}` : null;
+}
 
 /** Petit libellé à droite de chaque étape. */
 export function stepSub(p: Project, id: string): string {
@@ -33,7 +30,7 @@ export function stepSub(p: Project, id: string): string {
   }
 }
 
-export interface StepItem extends Step { state: StepState; sub: string; dot: [string, string] }
+export interface StepItem extends Step { state: StepState; sub: string }
 export interface StepGroup { g: Phase; label: string; items: StepItem[] }
 
 /** Les étapes du projet, par phase. */
@@ -44,7 +41,7 @@ export function stepGroups(p: Project): StepGroup[] {
     label: PHASES[g],
     items: STEPS.filter((s) => s.g === g).map((s) => {
       const state = p.status[s.id] ?? "todo";
-      return { ...s, state, sub: stepSub(p, s.id), dot: DOT[state] };
+      return { ...s, state, sub: stepSub(p, s.id) };
     }),
   }));
 }

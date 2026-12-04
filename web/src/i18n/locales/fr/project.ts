@@ -7,7 +7,9 @@ export default {
   },
   reopen: "Rouvrir l’étape",
   markDone: "Marquer comme terminé",
-  start: "← Début",
+  stepOf: "{phase} · étape {n} sur {total}",
+  prevStep: "Étape précédente",
+  nextStep: "Étape suivante",
   saveFailed: "Enregistrement impossible : {error}",
   needAngle: "Retiens un angle pour passer aux titres",
 };

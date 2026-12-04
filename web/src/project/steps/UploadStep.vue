@@ -177,11 +177,11 @@ const visLabel = (vis: Visibility) => { const key = VISIBILITY.find(([k]) => k =
 .send { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; text-align: right; }
 .send .done { color: var(--ink); }
 .track { height: 3px; width: 100%; background: var(--line-soft); }
-.track > div { height: 3px; background: var(--red); transition: width .4s; }
-.ab { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--red); border-radius: 4px; }
-.ab-head { display: flex; align-items: baseline; gap: 12px; font-size: 13.5px; color: var(--red-dark); }
+.track > div { height: 3px; background: var(--ocher); transition: width .4s; }
+.ab { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--ocher); border-radius: 4px; }
+.ab-head { display: flex; align-items: baseline; gap: 12px; font-size: 13.5px; color: var(--ocher-ink); }
 .ab-row { display: grid; grid-template-columns: 22px 71px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; }
-.badge { width: 20px; height: 20px; border-radius: 2px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.badge { width: 20px; height: 20px; border-radius: 2px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
 .end, .note { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
 .note { font-size: 12.5px; color: var(--muted-2); }
 </style>

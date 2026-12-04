@@ -72,7 +72,7 @@ function rest(e: Event) {
   outline: 2px solid transparent; outline-offset: 2px;
 }
 .tile.pickable:hover video { outline-color: var(--line-strong); }
-.tile.on video { outline-color: var(--red); }
+.tile.on video { outline-color: var(--ink); }
 .name { font-size: 12.5px; color: var(--ink-2); }
 .tile.on .name { color: var(--ink); font-weight: 600; }
 .small .name { font-size: 12px; }

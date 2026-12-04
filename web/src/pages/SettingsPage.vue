@@ -482,7 +482,7 @@ function followers(n: number | null): string {
 .form { max-width: 720px; display: flex; flex-direction: column; gap: 26px; }
 .intro { font-size: 14px; line-height: 1.5; margin-top: -8px; }
 .tabs { margin-top: -12px; }
-.tabs .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); align-self: center; }
+.tabs .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ocher); align-self: center; }
 .h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.015em; }
 .field { display: flex; flex-direction: column; gap: 8px; }
 .field label { font-size: 13.5px; font-weight: 600; }
@@ -495,7 +495,7 @@ function followers(n: number | null): string {
 .search { position: relative; }
 .spinner {
   display: inline-block; width: 12px; height: 12px; border-radius: 50%;
-  border: 2px solid var(--line); border-top-color: var(--red); animation: spin 1s linear infinite;
+  border: 2px solid var(--line); border-top-color: var(--ocher); animation: spin 1s linear infinite;
 }
 .spinner.in-input { position: absolute; right: 14px; top: 15px; }
 @keyframes spin { to { transform: rotate(360deg); } }

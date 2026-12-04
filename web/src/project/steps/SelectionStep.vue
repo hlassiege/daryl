@@ -446,14 +446,14 @@ aside { display: flex; flex-direction: column; gap: 10px; position: sticky; top:
 .btn.play { width: 40px; padding: 0; font-size: 12px; }
 .info { font-size: 12px; color: var(--muted); }
 .follow { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
-.follow input { accent-color: var(--red); margin: 0; }
+.follow input { accent-color: var(--ink); margin: 0; }
 .tx { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
 .tx .eyebrow { font-size: 11px; }
 .rows { position: relative; height: 260px; overflow-y: auto; display: flex; flex-direction: column; }
 .row-head { display: block; font-size: 11px; font-weight: 600; color: var(--muted); padding: 10px 8px 4px; }
 .row { display: flex; gap: 10px; padding: 5px 8px; border-radius: 3px; cursor: pointer; }
 .row:hover { background: var(--bg-soft); }
-.row.on { background: var(--red-bg); }
+.row.on { background: var(--line); }
 .row .tc { width: 38px; flex-shrink: 0; font-size: 11px; color: var(--faint); padding-top: 2px; }
 .row .text { flex: 1; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
 .row.on .text { font-weight: 600; }

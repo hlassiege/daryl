@@ -1,9 +1,10 @@
 <script setup lang="ts">
-/** Une étape d'un projet : une ligne commune (les étapes de la phase en onglets, statut, précédent / suivant) et l'écran de l'étape. */
+/** Une étape d'un projet : un en-tête commun (phase, titre, statut, précédent / suivant, terminé) et l'écran de l'étape. */
 import { computed, defineAsyncComponent, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { stepGroups } from "./nav";
+import NavIcon from "../components/NavIcon.vue";
+import { WIDE_STEPS } from "./sidebar/collapse";
 import { firstCur, stepById, STEPS } from "./steps";
 import { act, open, store } from "./store";
 
@@ -53,18 +54,22 @@ const index = computed(() => (step.value ? STEPS.findIndex((s) => s.id === step.
 const prev = computed(() => STEPS[index.value - 1]);
 const next = computed(() => STEPS[index.value + 1]);
 const state = computed(() => (project.value && step.value ? project.value.status[step.value.id] ?? "todo" : "todo"));
-const chip = computed(() => ({
-  done: [t("project.state.done"), "var(--ink)", "#fff"], cur: [t("project.state.cur"), "var(--red-bg)", "var(--red-dark)"],
-  skip: [t("project.state.skip"), "var(--line-soft)", "var(--muted)"], todo: [t("project.state.todo"), "var(--line-soft)", "var(--muted)"],
-}[state.value]));
 /** On ne passe aux titres qu'avec un angle retenu. */
 const blocked = computed(() => step.value?.id === "angle" && !(project.value && project.value.angle_sel != null
   && project.value.angles[project.value.angle_sel]));
 
-/** les étapes de la phase, en onglets : elles tiennent lieu de titre */
-const siblings = computed(() => (project.value && step.value
-  ? stepGroups(project.value).find((g) => g.g === step.value!.g)?.items ?? []
-  : []));
+/** « Préprod · étape 2 sur 5 » : la place de l'étape dans sa phase */
+const where = computed(() => {
+  const s = step.value;
+  if (!s) return "";
+  const siblings = STEPS.filter((x) => x.g === s.g);
+  return t("project.stepOf", {
+    phase: t(`steps.phasesShort.${s.g}`), n: siblings.findIndex((x) => x.id === s.id) + 1, total: siblings.length,
+  });
+});
+
+/** les éditeurs larges gardent un en-tête plus bas, pour laisser la hauteur à la timeline */
+const compact = computed(() => !!step.value && WIDE_STEPS.has(step.value.id));
 
 function toggleDone() {
   if (step.value) act(`/steps/${step.value.id}`, { done: state.value !== "done" });
@@ -73,26 +78,27 @@ function toggleDone() {
 
 <template>
   <template v-if="project && step">
-    <header>
-      <nav class="siblings">
-        <RouterLink v-for="s in siblings" :key="s.id" :to="`/p/${project.id}/${s.id}`" class="sib" :class="{ on: s.id === step.id }">
-          <span class="dot" :style="{ background: s.dot[0], border: s.dot[1] }" />
-          <span class="label">{{ s.label }}</span>
-          <span class="sub">{{ s.sub }}</span>
-        </RouterLink>
-        <!-- le prompteur, outil du tournage sans statut : ouvert à part -->
-        <RouterLink v-if="step.g === 'tour'" :to="`/prompteur/${project.id}`" target="_blank" class="sib">
-          <span class="dot tool" />
-          <span class="label">{{ t("shoot.teleprompter") }}</span>
-        </RouterLink>
-      </nav>
+    <header :class="{ compact }">
+      <div class="titles">
+        <span class="where">{{ where }}</span>
+        <div class="title-row">
+          <h1>{{ step.label }}</h1>
+          <span class="state-chip" :class="state">{{ t(`project.state.${state}`) }}</span>
+        </div>
+      </div>
       <div class="actions">
-        <span class="chip" :style="{ background: chip[1], color: chip[2] }">{{ chip[0] }}</span>
-        <button class="btn" @click="toggleDone">{{ state === "done" ? t("project.reopen") : t("project.markDone") }}</button>
-        <RouterLink v-if="prev" :to="`/p/${project.id}/${prev.id}`" class="btn">← {{ prev.label }}</RouterLink>
-        <button v-else class="btn" disabled style="color: var(--off-2)">{{ t("project.start") }}</button>
-        <button v-if="next" class="btn dark" :disabled="blocked" :title="blocked ? t('project.needAngle') : ''"
-          @click="router.push(`/p/${project.id}/${next.id}`)">{{ next.label }} →</button>
+        <RouterLink v-if="prev" :to="`/p/${project.id}/${prev.id}`" class="btn md nav-btn" :title="t('project.prevStep')">
+          <NavIcon name="prev" :size="14" />{{ prev.label }}
+        </RouterLink>
+        <button
+          v-if="next" class="btn md nav-btn" :class="{ dark: state === 'done' }" :disabled="blocked"
+          :title="blocked ? t('project.needAngle') : t('project.nextStep')" @click="router.push(`/p/${project.id}/${next.id}`)"
+        >
+          {{ next.label }}<NavIcon name="next" :size="14" />
+        </button>
+        <button class="btn md" :class="{ dark: state !== 'done' }" @click="toggleDone">
+          {{ state === "done" ? t("project.reopen") : t("project.markDone") }}
+        </button>
       </div>
     </header>
     <div class="body">
@@ -104,25 +110,19 @@ function toggleDone() {
 
 <style scoped>
 header {
-  flex-shrink: 0; height: 48px; display: flex; align-items: stretch; justify-content: space-between; gap: 16px;
-  padding: 0 24px; border-bottom: 1px solid var(--line); white-space: nowrap;
+  flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 20px 40px; border-bottom: 1px solid var(--line); white-space: nowrap;
 }
-.siblings { display: flex; align-items: stretch; gap: 2px; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-.sib {
-  display: flex; align-items: center; gap: 8px; padding: 0 10px; border-bottom: 2px solid transparent;
-  text-decoration: none !important; color: var(--muted) !important;
-}
-.sib:hover { background: var(--bg-soft); }
-.sib.on { border-bottom-color: var(--ink); color: var(--ink) !important; }
-.sib .dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; }
-.sib .dot.tool { border: 1px dashed var(--dash); }
-.sib .label { font-size: 14px; font-weight: 450; }
-.sib.on .label { font-weight: 600; }
-.sib .sub { font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+header.compact { padding: 10px 24px; }
+.titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.where { font-size: 13px; color: var(--muted-2); }
+.title-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+h1 { margin: 0; font-size: 28px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; }
+.compact .where { font-size: 12px; }
+.compact .titles { gap: 2px; }
+.compact h1 { font-size: 20px; }
 .actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
-.actions .btn { height: 30px; }
-.actions a.btn { color: var(--ink); text-decoration: none; }
-.chip { font-family: var(--mono); font-size: 11px; padding: 3px 8px; border-radius: 3px; }
+.nav-btn { gap: 6px; padding: 0 12px; }
 .body { flex: 1; min-height: 0; overflow: auto; }
 .loading { padding: 32px; }
 </style>

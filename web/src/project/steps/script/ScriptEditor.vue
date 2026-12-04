@@ -554,7 +554,7 @@ onBeforeUnmount(() => {
   cursor: pointer; padding: 0;
 }
 .add:hover { border-color: var(--ink); color: var(--ink); }
-.drop { position: absolute; right: 36px; padding-top: 4px; font-size: 11px; color: var(--red-ink); white-space: nowrap; }
+.drop { position: absolute; right: 36px; padding-top: 4px; font-size: 11px; color: var(--ink); white-space: nowrap; }
 .bar { position: absolute; width: 3px; padding: 0; border: none; border-radius: 2px; opacity: 0.55; cursor: pointer; }
 .bar:hover, .bar.active { opacity: 1; width: 4px; }
 .setup-rail { position: absolute; top: 0; right: 0; width: 60px; }

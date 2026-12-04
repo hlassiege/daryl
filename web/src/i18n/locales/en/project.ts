@@ -7,7 +7,9 @@ export default {
   },
   reopen: "Reopen step",
   markDone: "Mark as done",
-  start: "← Start",
+  stepOf: "{phase} · step {n} of {total}",
+  prevStep: "Previous step",
+  nextStep: "Next step",
   saveFailed: "Couldn’t save: {error}",
   needAngle: "Keep an angle to move on to titles",
 };

@@ -364,7 +364,7 @@ const metaLine = (v: { duration: number | null; heights: number[] }, n: number) 
 .url-bar input { flex: 1; min-width: 0; border: none; padding: 0 14px; font-family: var(--mono); font-size: 13.5px; }
 .url-bar button { min-width: 150px; padding: 0 20px; border: none; border-left: 1px solid var(--line-input); background: #fff; font-size: 14px; font-weight: 500; cursor: pointer; }
 .url-bar button:disabled { color: var(--faint); cursor: default; }
-.loading { position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: var(--red); animation: slide 1.1s ease-in-out infinite; }
+.loading { position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: var(--ocher); animation: slide 1.1s ease-in-out infinite; }
 @keyframes slide { from { left: -30%; } to { left: 100%; } }
 .grid { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
 .list { display: flex; flex-direction: column; gap: 8px; }
@@ -386,7 +386,7 @@ const metaLine = (v: { duration: number | null; heights: number[] }, n: number) 
 .mark-label { font-size: 13px; margin-top: 4px; }
 .bar { position: relative; height: 34px; background: var(--line-soft); cursor: crosshair; }
 .bar.full { cursor: pointer; }
-.extract { position: absolute; top: 0; bottom: 0; background: var(--red); opacity: .55; }
+.extract { position: absolute; top: 0; bottom: 0; background: var(--ink); opacity: .35; }
 .mark { position: absolute; top: -3px; bottom: -3px; background: var(--ink); opacity: .85; }
 .head-line { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--red); pointer-events: none; }
 .bar.dragging, .bar.dragging .handle { cursor: ew-resize; }

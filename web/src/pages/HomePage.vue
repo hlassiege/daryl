@@ -3,6 +3,7 @@ import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { bytes, shortDate } from "../lib/format";
+import { coverUrl } from "../project/nav";
 import { bars, doneCount, firstCur, stage, STEPS, stepById } from "../project/steps";
 import { close, loadList, store } from "../project/store";
 import type { ProjectSummary } from "../project/types";
@@ -26,7 +27,7 @@ function card(p: ProjectSummary) {
   };
 }
 
-const cover = (p: ProjectSummary) => p.thumb && `/api/projects/${p.id}/files/${p.thumb.split("/").map(encodeURIComponent).join("/")}`;
+const cover = coverUrl;
 
 function go(p: ProjectSummary) {
   router.push(`/p/${p.id}/${firstCur(p)}`);
@@ -37,7 +38,7 @@ function go(p: ProjectSummary) {
   <div class="page">
     <div class="head">
       <span class="h1">{{ t("nav.projects") }}</span>
-      <RouterLink to="/nouveau" class="btn red lg new">{{ t("nav.newProjectBtn") }}</RouterLink>
+      <RouterLink to="/nouveau" class="btn dark lg new">{{ t("nav.newProjectBtn") }}</RouterLink>
     </div>
 
     <div v-if="!store.list.length" class="dashed-box empty">

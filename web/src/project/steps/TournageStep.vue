@@ -225,7 +225,7 @@ const value = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).v
 }
 .row.on { background: var(--bg-softer); }
 .row.head { padding: 8px 0; font-size: 10.5px; color: var(--faint); text-transform: uppercase; border-bottom-color: var(--line); }
-.num { font-size: 11.5px; color: var(--red-ink); }
+.num { font-size: 11.5px; color: var(--muted); }
 .sec-label { font-size: 12.5px; color: var(--muted); }
 .plan { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .note { border: none; padding: 0; font-size: 13.5px; background: transparent; color: var(--ink); min-width: 0; }

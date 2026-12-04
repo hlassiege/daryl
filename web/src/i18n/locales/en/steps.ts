@@ -25,12 +25,12 @@ export default {
     short: "Shorts",
     pack: "Publishing",
   },
-  // in the top bar
+  // in the sidebar and the step header
   phasesShort: {
     pre: "Pre-prod",
     tour: "Shoot",
     post: "Post-prod",
-    long: "Long",
+    long: "Long video",
     short: "Shorts",
     pack: "Publish",
   },
